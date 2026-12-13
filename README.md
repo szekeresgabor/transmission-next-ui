@@ -41,9 +41,21 @@ From the native checkout, pass the path to this web checkout. Use the actual pat
 ./build-macos-groups.sh --web-ui ../transmission-next-ui --install
 ```
 
-The helper embeds the web build in `Contents/Resources/public_html` before local ad-hoc signing. It verifies the bundle and backs up the app, preferences and transfer profile before swapping applications. The app keeps the original bundle identifier and profile. Never open both copies against the same profile. macOS may request permissions again. Rebuild the fork manually for upstream fixes because automatic Sparkle checks are suppressed.
+The helper embeds the web build in `Contents/Resources/public_html` before local ad-hoc signing. It verifies the bundle and backs up the app, preferences and transfer profile before swapping applications. The app keeps the original bundle identifier and profile. Never open both copies against the same profile. macOS may request permissions again. The fork disables automatic Sparkle checks.
 
-Use the same build command for an integrated update. The [native installation guide](https://github.com/szekeresgabor/transmission/blob/codex/native-macos-groups/docs/Mac-Groups-RPC.md) covers prerequisites and rollback. Restore the original app with `/usr/bin/python3 install-macos-groups.py --restore "/path/to/backup"` from the native checkout. Use the backup directory printed at installation under `~/Library/Application Support/Transmission Next UI/native-backups/`. It contains private profile data. Restoring the app keeps the current transfer history and preferences.
+## Update both forks together
+
+Run this from either fork to merge the latest stable releases, test both components, install the integrated Mac app when needed and push both personal branches.
+
+```sh
+./update-transmission.sh --push
+```
+
+Commit or stash local edits first. Use `codex/native-groups-mobile` here and `codex/native-macos-groups` in the sibling `transmission` checkout. Set `TRANSMISSION_SOURCE` to the native checkout path when launching from another location. The updater requires an authenticated GitHub CLI and the Mac build tools. It stops on unresolved conflicts and keeps both checkouts untouched during trial merges and tests.
+
+Omit `--push` to keep changes local. Use `--check` for a release and merge preview or `--dry-run` for a complete trial build. Use `--rebuild` to reinstall committed changes when both releases are already included. The separate `update.sh` below manages only the optional web override.
+
+The [native update and installation guide](https://github.com/szekeresgabor/transmission/blob/codex/native-macos-groups/docs/Mac-Groups-RPC.md) covers requirements, backups, publication and rollback. Restore a previous app with `/usr/bin/python3 install-macos-groups.py --restore "/path/to/backup"` from the native checkout. Use the backup directory printed at installation under `~/Library/Application Support/Transmission Next UI/native-backups/`. It contains private profile data. Restoring the app keeps the current transfer history and preferences.
 
 ## Optional web-only installation
 
