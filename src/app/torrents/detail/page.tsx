@@ -33,6 +33,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { RemoveTorrentDialog } from "@/components/torrents/remove-torrent-dialog"
 import { TorrentFileSelector } from "@/components/torrents/torrent-file-selector"
 
+import { useNativeGroups } from "@/lib/native-groups"
+import { indexGroups } from "@/lib/torrent-list-utils"
+import { FileActionsDialog } from "./file-actions-dialog"
+import { GroupButton } from "@/components/torrents/group-picker"
+import { GroupChangeDialog } from "@/components/torrents/group-change-dialog"
 import { rpc } from "@/lib/rpc-client"
 import { useI18n } from "@/lib/i18n-context"
 import { useAppSettings } from "@/lib/app-settings-context"
@@ -50,10 +55,13 @@ function TorrentDetailsContent() {
   const navigate = useNavigate()
   const { t, locale } = useI18n()
   const idValue = searchParams.get('id')
+  const { snapshot } = useNativeGroups()
+  const [editingGroup, setEditingGroup] = useState<Torrent | null>(null)
   const [activeTab, setActiveTab] = useState("general")
   const [torrent, setTorrent] = useState<Torrent | null>(null)
   const [loading, setLoading] = useState(true)
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
+  const [editingFile, setEditingFile] = useState<number | null>(null)
   const [selectedFileIndexes, setSelectedFileIndexes] = useState<number[]>([])
   const [fileSelectionDirty, setFileSelectionDirty] = useState(false)
   const [isApplyingFiles, setIsApplyingFiles] = useState(false)
@@ -114,7 +122,7 @@ function TorrentDetailsContent() {
       <div className="flex items-center justify-center min-h-screen">
         <div className="animate-pulse flex flex-col items-center gap-4">
           <div className="h-12 w-12 rounded-full border-4 border-primary border-t-transparent animate-spin"></div>
-          <p className="text-muted-foreground font-medium">Loading torrent details...</p>
+          <p className="text-muted-foreground font-medium">{t("groups.loadingDetails", "Loading torrent details…")}</p>
         </div>
       </div>
     )
@@ -127,27 +135,28 @@ function TorrentDetailsContent() {
           <Layers className="h-12 w-12 text-muted-foreground" />
         </div>
         <div className="text-center">
-          <h2 className="text-2xl font-bold">Torrent Not Found</h2>
-          <p className="text-muted-foreground max-w-xs mx-auto mt-2">The torrent you're looking for might have been removed or doesn't exist.</p>
+          <h2 className="text-2xl font-bold">{t("groups.notFound", "Torrent not found")}</h2>
+          <p className="text-muted-foreground max-w-xs mx-auto mt-2">{t("groups.missing", "This torrent may have been removed.")}</p>
         </div>
         <Button onClick={() => navigate("/")} variant="outline" className="rounded-xl px-8">
-          <ArrowLeft className="h-4 w-4 mr-2" /> Back to Dashboard
+          <ArrowLeft className="h-4 w-4 mr-2" /> {t("groups.back", "Back to dashboard")}
         </Button>
       </div>
     )
   }
 
-  const tor = torrent;
+  const tor = torrent
 
   const isStopped = tor.status === TorrentStatus.STOPPED;
 
   const handleToggleStatus = async () => {
-    if (isStopped) {
-      await rpc.startTorrents([tor.id])
-    } else {
-      await rpc.stopTorrents([tor.id])
+    try {
+      if (isStopped) await rpc.startTorrents([tor.hashString])
+      else await rpc.stopTorrents([tor.hashString])
+      await fetchData()
+    } catch {
+      toast.error(t("common.action_failed", "Action failed"))
     }
-    fetchData()
   }
 
   const handleRemove = async () => {
@@ -157,11 +166,11 @@ function TorrentDetailsContent() {
   const confirmDelete = async (deleteLocalData: boolean) => {
     if (!tor) return
     try {
-      await rpc.removeTorrents([tor.id], deleteLocalData)
+      await rpc.removeTorrents([tor.hashString], deleteLocalData)
       setIsDeleteDialogOpen(false)
       navigate("/")
-    } catch (err) {
-      console.error("Failed to remove torrent:", err)
+    } catch {
+      toast.error(t("common.action_failed", "Action failed"))
     }
   }
 
@@ -176,7 +185,7 @@ function TorrentDetailsContent() {
     setIsApplyingFiles(true)
     try {
       await rpc.setTorrent(
-        [tor.id],
+        [tor.hashString],
         buildFileSelectionArgs(tor.files.length, selectedFileIndexes),
       )
       fileSelectionDirtyRef.current = false
@@ -205,6 +214,7 @@ function TorrentDetailsContent() {
               variant="outline"
               size="icon"
               className="rounded-full shadow-sm hover:translate-x-[-2px] transition-transform shrink-0"
+              aria-label={t("groups.back", "Back to dashboard")}
               onClick={() => navigate(-1)}
             >
               <ArrowLeft className="h-4 w-4" />
@@ -219,6 +229,8 @@ function TorrentDetailsContent() {
                   {t(getStatusLabel(tor.status))}
                 </span>
               </div>
+              {snapshot && <GroupButton group={indexGroups(snapshot)(tor)} onClick={() => setEditingGroup(tor)} />}
+              {editingGroup && <GroupChangeDialog torrents={[editingGroup]} onClose={() => setEditingGroup(null)} onSuccess={fetchData} />}
               <p className="text-[10px] md:text-sm text-muted-foreground font-medium tracking-tight mt-1 opacity-70 truncate font-mono">
                 HASH: {tor.hashString}
               </p>
@@ -301,43 +313,43 @@ function TorrentDetailsContent() {
         <div className="flex items-center gap-1 p-1 bg-muted/30 rounded-2xl w-full border border-muted/20 backdrop-blur-sm sm:self-start overflow-x-auto no-scrollbar">
           <Button
             variant={activeTab === "general" ? "secondary" : "ghost"}
-            className={`flex-1 min-w-[90px] rounded-xl px-2 py-4 md:py-6 font-medium uppercase text-[10px] md:text-xs tracking-widest transition-all duration-300 shrink-0 ${activeTab === "general"
+            className={`flex-1 min-w-0 min-h-11 md:min-w-[90px] rounded-xl px-2 py-4 md:py-6 font-medium uppercase text-[10px] md:text-xs tracking-widest transition-all duration-300 shrink-0 ${activeTab === "general"
               ? "bg-background shadow-[0_2px_10px_rgba(0,0,0,0.1)] border border-muted/50 text-primary scale-[1.01]"
               : "text-muted-foreground hover:bg-muted/40 hover:scale-[1.01]"
               }`}
             onClick={() => setActiveTab("general")}
           >
-            <Info className="h-3.5 w-3.5 md:mr-2" /> <span className="hidden md:inline">{t('details.general')}</span>
+            <Info className="h-3.5 w-3.5 md:mr-2" /> <span className="sr-only md:not-sr-only">{t('details.general')}</span>
           </Button>
           <Button
             variant={activeTab === "files" ? "secondary" : "ghost"}
-            className={`flex-1 min-w-[90px] rounded-xl px-2 py-4 md:py-6 font-medium uppercase text-[10px] md:text-xs tracking-widest transition-all duration-300 shrink-0 ${activeTab === "files"
+            className={`flex-1 min-w-0 min-h-11 md:min-w-[90px] rounded-xl px-2 py-4 md:py-6 font-medium uppercase text-[10px] md:text-xs tracking-widest transition-all duration-300 shrink-0 ${activeTab === "files"
               ? "bg-background shadow-[0_2px_10px_rgba(0,0,0,0.1)] border border-muted/50 text-primary scale-[1.01]"
               : "text-muted-foreground hover:bg-muted/40 hover:scale-[1.01]"
               }`}
             onClick={() => setActiveTab("files")}
           >
-            <FileText className="h-3.5 w-3.5 md:mr-2" /> <span className="hidden md:inline">{t('details.files')}</span>
+            <FileText className="h-3.5 w-3.5 md:mr-2" /> <span className="sr-only md:not-sr-only">{t('details.files')}</span>
           </Button>
           <Button
             variant={activeTab === "trackers" ? "secondary" : "ghost"}
-            className={`flex-1 min-w-[90px] rounded-xl px-2 py-4 md:py-6 font-medium uppercase text-[10px] md:text-xs tracking-widest transition-all duration-300 shrink-0 ${activeTab === "trackers"
+            className={`flex-1 min-w-0 min-h-11 md:min-w-[90px] rounded-xl px-2 py-4 md:py-6 font-medium uppercase text-[10px] md:text-xs tracking-widest transition-all duration-300 shrink-0 ${activeTab === "trackers"
               ? "bg-background shadow-[0_2px_10px_rgba(0,0,0,0.1)] border border-muted/50 text-primary scale-[1.01]"
               : "text-muted-foreground hover:bg-muted/40 hover:scale-[1.01]"
               }`}
             onClick={() => setActiveTab("trackers")}
           >
-            <Globe className="h-3.5 w-3.5 md:mr-2" /> <span className="hidden md:inline">{t('details.trackers')}</span>
+            <Globe className="h-3.5 w-3.5 md:mr-2" /> <span className="sr-only md:not-sr-only">{t('details.trackers')}</span>
           </Button>
           <Button
             variant={activeTab === "peers" ? "secondary" : "ghost"}
-            className={`flex-1 min-w-[90px] rounded-xl px-2 py-4 md:py-6 font-medium uppercase text-[10px] md:text-xs tracking-widest transition-all duration-300 shrink-0 ${activeTab === "peers"
+            className={`flex-1 min-w-0 min-h-11 md:min-w-[90px] rounded-xl px-2 py-4 md:py-6 font-medium uppercase text-[10px] md:text-xs tracking-widest transition-all duration-300 shrink-0 ${activeTab === "peers"
               ? "bg-background shadow-[0_2px_10px_rgba(0,0,0,0.1)] border border-muted/50 text-primary scale-[1.01]"
               : "text-muted-foreground hover:bg-muted/40 hover:scale-[1.01]"
               }`}
             onClick={() => setActiveTab("peers")}
           >
-            <Users className="h-3.5 w-3.5 md:mr-2" /> <span className="hidden md:inline">{t('details.peers')}</span>
+            <Users className="h-3.5 w-3.5 md:mr-2" /> <span className="sr-only md:not-sr-only">{t('details.peers')}</span>
           </Button>
         </div>
 
@@ -453,9 +465,13 @@ function TorrentDetailsContent() {
                   files={createSelectableTorrentFiles(tor.files)}
                   selectedFileIndexes={selectedFileIndexes}
                   onSelectionChange={handleFileSelectionChange}
+                  onEditFile={setEditingFile}
                   showProgress
                   maxHeightClassName="max-h-[60vh]"
                 />
+                {editingFile !== null && tor.files?.[editingFile] && <FileActionsDialog
+                  key={editingFile} torrent={tor} fileIndex={editingFile} onClose={() => setEditingFile(null)} onSuccess={fetchData}
+                />}
               </div>
             )}
 
@@ -527,12 +543,13 @@ function TorrentDetailsContent() {
 }
 
 export default function TorrentDetailsPage() {
+  const { t } = useI18n()
   return (
     <Suspense fallback={
        <div className="flex items-center justify-center min-h-screen">
         <div className="animate-pulse flex flex-col items-center gap-4">
           <div className="h-12 w-12 rounded-full border-4 border-primary border-t-transparent animate-spin"></div>
-          <p className="text-muted-foreground font-medium">Loading torrent details...</p>
+          <p className="text-muted-foreground font-medium">{t("groups.loadingDetails", "Loading torrent details…")}</p>
         </div>
       </div>
     }>

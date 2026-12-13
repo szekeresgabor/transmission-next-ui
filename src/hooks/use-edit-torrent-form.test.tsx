@@ -107,7 +107,6 @@ describe("useEditTorrentForm", () => {
     rpcMock.getTorrents.mockResolvedValueOnce({ torrents: [details] })
     rpcMock.renameTorrentPath.mockResolvedValueOnce({})
     rpcMock.setTorrentLocation.mockResolvedValueOnce({})
-    rpcMock.setTorrent.mockResolvedValueOnce({})
 
     const { result } = renderHook(() => useEditTorrentForm(torrent, onSuccess), { wrapper })
 
@@ -131,18 +130,26 @@ describe("useEditTorrentForm", () => {
 
     expect(rpcMock.renameTorrentPath).toHaveBeenCalledWith(1, "Ubuntu.iso", "Ubuntu-1.iso")
     expect(rpcMock.setTorrentLocation).toHaveBeenCalledWith([1], "/downloads/linux", true)
-    expect(rpcMock.setTorrent).toHaveBeenCalledWith([1], expect.objectContaining({
-      labels: ['{"text":"Linux"}', '{"text":"ISO"}'],
-    }))
+    expect(rpcMock.setTorrent).not.toHaveBeenCalled()
     expect(toastMock.success).toHaveBeenCalledWith("Torrent updated successfully")
     expect(onSuccess).toHaveBeenCalledOnce()
     expect(result.current.open).toBe(false)
   })
 
-  test("shows an error toast when saving fails", async () => {
+  test("preserves raw labels when adding a label", async () => {
+    rpcMock.getTorrents.mockResolvedValueOnce({ torrents: [details] }).mockResolvedValueOnce({ torrents: [details] })
+    const { result } = renderHook(() => useEditTorrentForm(torrent), { wrapper })
+    act(() => result.current.setOpen(true))
+    await waitFor(() => expect(result.current.form.labels).toEqual(["Linux", "ISO"]))
+    act(() => result.current.updateField("labels", ["Linux", "ISO", "New"]))
+    await act(async () => result.current.handleSubmit({ preventDefault() {} } as React.FormEvent))
+    expect(rpcMock.setTorrent).toHaveBeenCalledWith([1], { labels: [...details.labels!, '{"text":"New"}'] })
+  })
+
+  test("shows an error toast when saving without details", async () => {
     const onSuccess = vi.fn()
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {})
-    rpcMock.setTorrent.mockRejectedValueOnce(new Error("save failed"))
+
 
     const { result } = renderHook(() => useEditTorrentForm(torrent, onSuccess), { wrapper })
 

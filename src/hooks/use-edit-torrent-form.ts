@@ -1,5 +1,6 @@
 import * as React from "react"
 import { toast } from "sonner"
+import { parseTorrentLabel, serializeTorrentLabel } from "@/lib/torrent-labels"
 import { rpc } from "@/lib/rpc-client"
 import { useI18n } from "@/lib/i18n-context"
 import {
@@ -18,6 +19,7 @@ export function useEditTorrentForm(
   const { t } = useI18n()
   const [open, setOpen] = React.useState(false)
   const [form, setForm] = React.useState<EditTorrentFormState>(() => createInitialEditTorrentFormState(torrent))
+  const original = React.useRef<{ form: EditTorrentFormState; labels: string[] } | null>(null)
   const [isLoading, setIsLoading] = React.useState(false)
   const [isFetching, setIsFetching] = React.useState(false)
 
@@ -25,6 +27,7 @@ export function useEditTorrentForm(
     if (!open) return
 
     let active = true
+    original.current = null
     setIsFetching(true)
     setForm(createInitialEditTorrentFormState(torrent))
 
@@ -33,8 +36,10 @@ export function useEditTorrentForm(
         const data = await rpc.getTorrents(EDIT_TORRENT_FIELDS, [torrent.id])
         const details = data.torrents[0]
 
-        if (active) {
-          setForm(mapTorrentToEditTorrentFormState(torrent, details))
+        if (active && details) {
+          const loaded = mapTorrentToEditTorrentFormState(torrent, details)
+          original.current = { form: loaded, labels: details.labels ?? [] }
+          setForm(loaded)
         }
       } catch (err) {
         console.error("Failed to fetch torrent details:", err)
@@ -71,15 +76,34 @@ export function useEditTorrentForm(
     setIsLoading(true)
 
     try {
-      if (form.name !== torrent.name) {
-        await rpc.renameTorrentPath(torrent.id, torrent.name, form.name)
+      if (!original.current) throw new Error("Torrent details unavailable")
+      const { form: initial, labels } = original.current
+      const previous = buildEditTorrentSetArgs(initial)
+      const changes = buildEditTorrentSetArgs(form)
+      for (const key of Object.keys(changes) as (keyof typeof changes)[]) {
+        if (JSON.stringify(previous[key]) === JSON.stringify(changes[key])) delete changes[key]
+      }
+      if (changes.labels || changes.trackerList !== undefined) {
+        const { torrents: [latest] } = await rpc.getTorrents(["labels", "trackerList"], [torrent.id])
+        if (!latest || (changes.labels && JSON.stringify(latest.labels ?? []) !== JSON.stringify(labels)) ||
+            (changes.trackerList !== undefined && (latest.trackerList ?? "") !== initial.trackerList)) {
+          throw new Error("Torrent changed while editing")
+        }
+        if (changes.labels) {
+          changes.labels = [...labels.filter(raw => form.labels.includes(parseTorrentLabel(raw))),
+            ...form.labels.filter(label => !initial.labels.includes(label)).map(serializeTorrentLabel)]
+        }
+      }
+      if (form.name !== initial.name) {
+        await rpc.renameTorrentPath(torrent.id, initial.name, form.name)
       }
 
-      if (form.location !== (torrent.downloadDir || "/downloads")) {
+      if (form.location !== initial.location) {
+        if (!form.location.trim()) throw new Error("Missing download folder")
         await rpc.setTorrentLocation([torrent.id], form.location, form.moveData)
       }
 
-      await rpc.setTorrent([torrent.id], buildEditTorrentSetArgs(form))
+      if (Object.keys(changes).length) await rpc.setTorrent([torrent.id], changes)
 
       toast.success(t("common.edit_success", "Torrent updated successfully"))
       setOpen(false)

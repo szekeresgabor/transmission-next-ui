@@ -28,6 +28,9 @@ import { toast } from "sonner"
 import { rpc } from "@/lib/rpc-client"
 import { useI18n } from "@/lib/i18n-context"
 import { cn } from "@/lib/utils"
+import { useNativeGroups } from "@/lib/native-groups"
+import { GroupPicker } from "@/components/torrents/group-picker"
+import { validDownloadPath } from "@/components/torrents/group-move"
 import { LocationInput } from "@/components/location-input"
 import { formatSize } from "@/lib/formatters"
 import { TorrentFileSelector } from "@/components/torrents/torrent-file-selector"
@@ -66,7 +69,14 @@ export function AddTorrentDialog({
   onSuccess,
 }: AddTorrentDialogProps) {
   const [open, setOpen] = React.useState(false)
-  const [location, setLocation] = React.useState("")
+  const { snapshot, refresh } = useNativeGroups()
+  const [selection, setSelection] = React.useState<{ group: number; revision: string } | null>(null)
+  const [manualPath, setManualPath] = React.useState<string | null>(null)
+  const [defaultPath, setDefaultPath] = React.useState("")
+  const stale = selection && selection.revision !== snapshot?.revision
+  const groupPath = snapshot?.groups.find(group => group.id === selection?.group)?.directory
+  const location = manualPath ?? (groupPath || defaultPath)
+  const [feedback, setFeedback] = React.useState("")
   const [files, setFiles] = React.useState<TorrentUpload[]>([])
   const [magnetLink, setMagnetLink] = React.useState("")
   const [isDragging, setIsDragging] = React.useState(false)
@@ -177,12 +187,17 @@ export function AddTorrentDialog({
   const resetDialog = () => {
     setFiles([])
     setMagnetLink("")
-    setLocation("")
+    setManualPath(null)
+    setDefaultPath("")
+    setSelection(null)
+    setFeedback("")
     setIsAdding(false)
   }
 
   const handleOpenChange = (nextOpen: boolean) => {
+    if (isAdding) return
     setOpen(nextOpen)
+    if (nextOpen) void refresh().catch(() => undefined)
     if (!nextOpen) resetDialog()
   }
 
@@ -206,61 +221,86 @@ export function AddTorrentDialog({
       return
     }
 
-    setIsAdding(true)
-    try {
-      if (magnetLink) {
-        const links = magnetLink
-          .split(/[\n\r]+/)
-          .map((link) => link.trim())
-          .filter(Boolean)
-        for (const link of links) {
-          await rpc.addTorrent({
-            filename: link,
-            "download-dir": location,
-            paused: !startImmediately,
-          })
-        }
-      }
-
-      for (const upload of files) {
-        const metainfo = await toBase64(upload.file)
-        const args: Parameters<typeof rpc.addTorrent>[0] = {
-          metainfo,
-          "download-dir": location,
-          paused: !startImmediately,
-        }
-
-        if (upload.metainfo) {
-          const selectedIndexes = new Set(upload.selectedFileIndexes)
-          args["files-unwanted"] = upload.metainfo.files
-            .filter((file) => !selectedIndexes.has(file.index))
-            .map((file) => file.index)
-        }
-
-        await rpc.addTorrent(args)
-      }
-
-      toast.success(t("common.add_success", "Torrent added successfully"))
-      setOpen(false)
-      resetDialog()
-      if (onSuccess) onSuccess()
-    } catch (err) {
-      console.error("Failed to add torrent:", err)
-      toast.error(t("common.add_failed", "Failed to add torrent"))
-    } finally {
-      setIsAdding(false)
+    if (isAdding || stale) return
+    if ((location || manualPath !== null) && !validDownloadPath(location)) {
+      setFeedback(t("groups.invalidPath", "Enter an absolute Mac folder path without . or .. segments."))
+      return
     }
+    const links = magnetLink.split(/[\n\r]+/).map(link => link.trim()).filter(Boolean)
+    if (links.some(link => {
+      try {
+        const url = new URL(link)
+        if (url.protocol === "magnet:") return !url.searchParams.has("xt")
+        return !["https:", "http:"].includes(url.protocol) || !!url.username || !!url.password
+      } catch {
+        return true
+      }
+    })) {
+      setFeedback(t("groups.invalidLink", "Use one magnet link or HTTP(S) torrent URL per line."))
+      return
+    }
+
+    setIsAdding(true)
+    setFeedback("")
+    const failedLinks: string[] = []
+    const failedFiles: TorrentUpload[] = []
+    let added = 0
+    let duplicates = 0
+    for (const item of [...links, ...files]) {
+      try {
+        const args: Parameters<typeof rpc.addTorrent>[0] = {
+          paused: !startImmediately,
+          ...(location && { "download-dir": location }),
+          ...(selection && { macGroup: selection }),
+        }
+        if (typeof item === "string") {
+          args.filename = item
+        } else {
+          args.metainfo = await toBase64(item.file)
+          if (item.metainfo) {
+            const selected = new Set(item.selectedFileIndexes)
+            const unwanted = item.metainfo.files.filter(file => !selected.has(file.index)).map(file => file.index)
+            if (unwanted.length) args["files-unwanted"] = unwanted
+          }
+        }
+        const result = await rpc.addTorrent(args)
+        if (result["torrent-duplicate"]) duplicates++
+        else if (result["torrent-added"]) added++
+        else throw new Error("Missing add result")
+      } catch {
+        if (typeof item === "string") failedLinks.push(item)
+        else failedFiles.push(item)
+      }
+    }
+    setIsAdding(false)
+    if (selection || snapshot) void refresh().catch(() => undefined)
+    if (added) onSuccess?.()
+    const failed = failedLinks.length + failedFiles.length
+    if (failed || duplicates) {
+      const summary = t("groups.addSummary", { added, duplicates, failed }, "Added {added} · Already present {duplicates} · Unconfirmed {failed}")
+      if (failed) {
+        setFiles(failedFiles)
+        setMagnetLink(failedLinks.join("\n"))
+        setFeedback(summary + ". " + t("groups.reviewAdd", "Check Transmission before retrying the remaining items."))
+        return
+      }
+      toast.info(summary)
+    } else {
+      toast.success(t("common.add_success", "Torrent added successfully"))
+    }
+    setOpen(false)
+    resetDialog()
   }
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>{children}</DialogTrigger>
-      <DialogContent className="sm:max-w-2xl p-8 gap-6 border-none bg-background/95 backdrop-blur-xl shadow-2xl overflow-hidden flex flex-col max-h-[calc(100svh-2rem)]">
+      <DialogContent className="sm:max-w-2xl p-4 gap-3 sm:p-8 sm:gap-6 border-none bg-background shadow-2xl overflow-hidden! flex flex-col max-h-[calc(100dvh-2rem)]">
         <DialogHeader className="gap-2 shrink-0">
           <DialogTitle className="text-2xl font-medium tracking-tight">
             {t("common.add_torrent", "Add Torrent")}
           </DialogTitle>
-          <DialogDescription className="text-base font-medium opacity-70">
+          <DialogDescription className="hidden sm:block text-base font-medium opacity-70">
             {t(
               "common.add_torrent_desc",
               "Upload a .torrent file or paste a magnet link to start downloading.",
@@ -268,7 +308,20 @@ export function AddTorrentDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-col gap-6 overflow-y-auto no-scrollbar px-1 flex-1">
+        <div inert={isAdding} className="flex min-h-0 flex-col gap-3 [&>*]:shrink-0 sm:gap-6 overflow-y-auto px-1">
+          {(snapshot || selection) && (
+            <div className="min-w-0 space-y-2">
+              <p className="text-sm font-semibold">{t("groups.picker", "Transmission group")}</p>
+              <GroupPicker groups={snapshot?.groups ?? []} value={stale ? null : selection?.group ?? null}
+                defaultLabel={t("groups.automatic", "Automatic")}
+                onChange={group => {
+                  setSelection(group === null || !snapshot ? null : { group, revision: snapshot.revision })
+                  setManualPath(null)
+                  setFeedback("")
+                }} />
+              {stale && <p role="alert">{t("groups.stale", "Groups changed or became unavailable. Select a group again.")}</p>}
+            </div>
+          )}
           {magnetLink.trim() === "" && (
             <div className="space-y-4 animate-in fade-in slide-in-from-top-2 duration-300">
               <div className="flex items-center justify-between">
@@ -294,12 +347,20 @@ export function AddTorrentDialog({
 
               {files.length === 0 ? (
                 <div
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={e => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault()
+                      fileInputRef.current?.click()
+                    }
+                  }}
                   onClick={() => fileInputRef.current?.click()}
                   onDragOver={handleDragOver}
                   onDragLeave={handleDragLeave}
                   onDrop={handleDrop}
                   className={cn(
-                    "border-2 border-dashed rounded-3xl p-10 flex flex-col items-center justify-center gap-4 transition-all cursor-pointer group",
+                    "border-2 border-dashed rounded-3xl p-3 sm:p-10 flex sm:flex-col items-center justify-center gap-2 sm:gap-4 transition-all cursor-pointer group",
                     isDragging
                       ? "border-primary bg-primary/10 scale-[0.98] shadow-inner"
                       : "border-muted-foreground/20 hover:border-primary/40 hover:bg-primary/5",
@@ -307,7 +368,7 @@ export function AddTorrentDialog({
                 >
                   <div
                     className={cn(
-                      "h-16 w-16 rounded-full flex items-center justify-center transition-all duration-500",
+                      "size-10 sm:size-16 shrink-0 rounded-full flex items-center justify-center transition-all duration-500",
                       isDragging
                         ? "bg-primary text-primary-foreground scale-110 rotate-12"
                         : "bg-muted text-muted-foreground group-hover:scale-110 group-hover:bg-primary/10 group-hover:text-primary",
@@ -422,17 +483,18 @@ export function AddTorrentDialog({
             <div className="space-y-4 animate-in fade-in slide-in-from-bottom-2 duration-300">
               <div className="flex items-center gap-2 text-sm font-medium uppercase tracking-widest text-muted-foreground/60">
                 <Link className="h-3.5 w-3.5" />{" "}
-                {t("common.magnet_link", "Magnet Link")}
+                {t("groups.links", "Magnet links or torrent URLs")}
               </div>
               <div className="relative group">
                 <Textarea
+                  aria-label={t("groups.links", "Magnet links or torrent URLs")}
                   value={magnetLink}
                   onChange={(e) => setMagnetLink(e.target.value)}
                   placeholder={t(
                     "common.magnet_placeholder",
                     "Paste magnet links here (one per line)...",
                   )}
-                  className="min-h-[120px] pl-4 pr-14 py-4 rounded-2xl bg-muted/30 border-none transition-all focus-visible:ring-2 focus-visible:ring-primary/20 font-mono text-xs w-full resize-none no-scrollbar"
+                  className="min-h-20 sm:min-h-[120px] pl-4 pr-14 py-4 rounded-2xl bg-muted/30 border-none transition-all focus-visible:ring-2 focus-visible:ring-primary/20 font-mono text-base sm:text-xs w-full resize-none no-scrollbar"
                 />
                 <Button
                   variant="ghost"
@@ -445,8 +507,8 @@ export function AddTorrentDialog({
                       setMagnetLink((prev) =>
                         prev ? `${prev}\n${text}` : text,
                       )
-                    } catch (e) {
-                      console.error("Paste failed", e)
+                    } catch {
+                      setFeedback(t("groups.paste", "Clipboard unavailable. Paste directly into the link field."))
                     }
                   }}
                 >
@@ -463,16 +525,20 @@ export function AddTorrentDialog({
             </div>
             <LocationInput
               value={location}
-              onChange={setLocation}
+              onDefault={setDefaultPath}
+              placeholder={t("groups.defaultFolder", "Transmission default folder")}
+              onChange={setManualPath}
               className="h-14 rounded-2xl bg-muted/30 border-none transition-all focus-visible:ring-2 focus-visible:ring-primary/20 font-medium text-sm"
               menuClassName="w-[300px] sm:w-[400px]"
             />
+            {location && <p className="break-all text-xs text-muted-foreground">{location}</p>}
           </div>
         </div>
 
-        <DialogFooter className="sm:justify-between gap-4 pt-4 border-t border-muted/20 shrink-0">
-          <div
-            className="flex items-center gap-2 text-xs font-medium text-muted-foreground cursor-pointer select-none"
+        {feedback && <p role="alert" className="text-sm text-destructive">{feedback}</p>}
+        <DialogFooter className="flex-col sm:flex-row sm:justify-between gap-1 sm:gap-4 pt-1 sm:pt-4 border-t border-muted/20 shrink-0">
+          <button type="button" role="checkbox" aria-checked={startImmediately} disabled={isAdding}
+            className="flex min-h-11 items-center gap-2 text-xs font-medium text-muted-foreground cursor-pointer select-none"
             onClick={() => setStartImmediately(!startImmediately)}
           >
             <div
@@ -486,20 +552,21 @@ export function AddTorrentDialog({
               {startImmediately && <Check className="h-3 w-3" />}
             </div>
             {t("common.start_immediately", "Start immediately")}
-          </div>
-          <div className="flex gap-3">
+          </button>
+          <div className="flex gap-3 justify-end">
             <Button
               variant="ghost"
-              className="rounded-xl font-medium px-6"
+              className="h-11 rounded-xl font-medium px-6"
+              disabled={isAdding}
               onClick={() => handleOpenChange(false)}
             >
               {t("common.cancel", "Cancel")}
             </Button>
             <Button
-              className="rounded-xl font-medium px-8 shadow-lg shadow-primary/20"
+              className="h-11 rounded-xl font-medium px-8 shadow-lg shadow-primary/20"
               disabled={
-                isAdding ||
-                (files.length === 0 && !magnetLink) ||
+                isAdding || !!stale ||
+                (files.length === 0 && !magnetLink.trim()) || files.some(file => !file.metainfoParsed) ||
                 files.some(
                   (file) =>
                     file.metainfo && file.selectedFileIndexes.length === 0,

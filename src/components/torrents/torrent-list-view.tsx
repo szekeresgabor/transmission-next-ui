@@ -1,6 +1,8 @@
 "use client"
 
 import type { CSSProperties } from "react"
+import { GroupButton } from "./group-picker"
+import type { GroupLookup } from "@/lib/torrent-list-utils"
 import { Link } from "react-router-dom"
 import { Card, CardContent } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -30,6 +32,8 @@ import { parseTorrentLabels } from "@/lib/torrent-labels"
 
 interface TorrentListViewProps {
   paginatedTorrents: Torrent[]
+  lookup: GroupLookup
+  onGroup?: (torrent: Torrent) => void
   visibleColumns: string[]
   allColumns: Array<ColumnConfig & { label: string }>
   selectedIds: number[]
@@ -53,6 +57,8 @@ function SortIcon({ column, sortConfig }: { column: SortKey; sortConfig: Torrent
 
 export function TorrentListView({
   paginatedTorrents,
+  lookup,
+  onGroup,
   visibleColumns,
   allColumns,
   selectedIds,
@@ -91,6 +97,8 @@ export function TorrentListView({
     switch (column.id) {
       case "name":
         return <TableHead key={column.id} className={getHeaderClassName(column)} style={style} onClick={() => onSort("name")}><div className="flex items-center truncate pr-4">{t("common.name")} <SortIcon column="name" sortConfig={sortConfig} /></div></TableHead>
+      case "queuePosition":
+        return <TableHead key={column.id} className={getHeaderClassName(column)} style={style} onClick={() => onSort("queuePosition")}><div className="flex items-center justify-end">{t("groups.queue", "Queue")} <SortIcon column="queuePosition" sortConfig={sortConfig} /></div></TableHead>
       case "labels":
         return <TableHead key={column.id} className={getHeaderClassName(column)} style={style} onClick={() => onSort("labels")}><div className="flex items-center">{column.label} <SortIcon column="labels" sortConfig={sortConfig} /></div></TableHead>
       case "status":
@@ -129,8 +137,11 @@ export function TorrentListView({
             <Link to={`/torrents/detail?id=${torrent.id}`} className="hover:text-primary transition-colors cursor-pointer block truncate">
               {torrent.name}
             </Link>
+              {onGroup && <GroupButton group={lookup(torrent)} onClick={() => onGroup(torrent)} />}
           </TableCell>
         )
+      case "queuePosition":
+        return <TableCell key={column.id} className="text-right tabular-nums">{torrent.queuePosition + 1}</TableCell>
       case "labels": {
         const labels = parseTorrentLabels(torrent.labels)
         return (
@@ -235,7 +246,7 @@ export function TorrentListView({
             {paginatedTorrents.map((torrent) => (
               <EditTorrentDialog key={torrent.id} torrent={torrent}>
                 {(openEditor) => (
-                  <TorrentContextMenu torrent={torrent} selectedIds={selectedIds} onEdit={openEditor} onSingleAction={onSingleAction} onBatchAction={onBatchAction}>
+                  <TorrentContextMenu torrent={torrent} selectedIds={selectedIds} onEdit={openEditor} onGroup={onGroup ? () => onGroup(torrent) : undefined} onSingleAction={onSingleAction} onBatchAction={onBatchAction}>
                     <TableRow
                       tabIndex={0}
                       className={cn(
@@ -262,15 +273,15 @@ export function TorrentListView({
                             <Pencil className="h-4 w-4" />
                           </Button>
                           {torrent.status !== 0 ? (
-                            <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-orange-500/10 hover:text-orange-500 transition-colors" onClick={() => onSingleAction(torrent.id, "stop")}>
+                            <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-orange-500/10 hover:text-orange-500 transition-colors" aria-label={t("common.pause")} onClick={() => onSingleAction(torrent.id, "stop")}>
                               <Pause className="h-4 w-4" />
                             </Button>
                           ) : (
-                            <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-green-500/10 hover:text-green-500 transition-colors" onClick={() => onSingleAction(torrent.id, "start")}>
+                            <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-green-500/10 hover:text-green-500 transition-colors" aria-label={t("common.resume")} onClick={() => onSingleAction(torrent.id, "start")}>
                               <Play className="h-4 w-4" />
                             </Button>
                           )}
-                          <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:bg-destructive/10 hover:text-destructive transition-colors" onClick={() => onSingleAction(torrent.id, "remove")}>
+                          <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:bg-destructive/10 hover:text-destructive transition-colors" aria-label={t("common.remove")} onClick={() => onSingleAction(torrent.id, "remove")}>
                             <Trash2 className="h-4 w-4" />
                           </Button>
                         </div>

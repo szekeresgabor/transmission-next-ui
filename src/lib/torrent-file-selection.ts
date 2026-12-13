@@ -18,19 +18,22 @@ export function getWantedFileIndexes(
   fileStats?: TorrentFileStat[],
 ): number[] {
   return Array.from({ length: fileCount }, (_, index) => index).filter(
-    (index) => fileStats?.[index]?.wanted !== false,
+    (index) => Boolean(fileStats?.[index]?.wanted ?? true),
   )
 }
 
 export function buildFileSelectionArgs(
   fileCount: number,
   selectedFileIndexes: number[],
-): { "files-wanted": number[]; "files-unwanted": number[] } {
+): { "files-wanted"?: number[]; "files-unwanted"?: number[] } {
   const selected = new Set(selectedFileIndexes)
   const allIndexes = Array.from({ length: fileCount }, (_, index) => index)
 
+  // Transmission applies an empty index array to *every* file.
+  const wanted = allIndexes.filter(index => selected.has(index))
+  const unwanted = allIndexes.filter(index => !selected.has(index))
   return {
-    "files-wanted": allIndexes.filter((index) => selected.has(index)),
-    "files-unwanted": allIndexes.filter((index) => !selected.has(index)),
+    ...(wanted.length && { "files-wanted": wanted }),
+    ...(unwanted.length && { "files-unwanted": unwanted }),
   }
 }

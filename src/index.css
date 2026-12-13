@@ -183,7 +183,35 @@
   }
 
   *:focus-visible {
-    outline: none !important;
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+}
+
+/* Preserve the fixed sidebar and portalled sheets on notched screens. */
+[data-slot="sidebar-inset"],
+[data-slot="sidebar-container"],
+[data-mobile="true"][data-sidebar="sidebar"] {
+  min-width: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+           env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+@media (pointer: coarse) {
+  input, textarea, select {
+    font-size: 16px;
+  }
+
+  [data-slot="dialog-content"] {
+    max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 1rem);
+    max-width: min(100% - env(safe-area-inset-left) - env(safe-area-inset-right) - 1rem, 42rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  [data-slot="dialog-content"] [data-slot="dialog-close"],
+  [data-slot="dropdown-menu-item"], [data-slot="sidebar-menu-button"] {
+    min-height: 44px;
   }
 }
 

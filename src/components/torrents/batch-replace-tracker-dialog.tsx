@@ -118,7 +118,7 @@ export function BatchReplaceTrackerDialog({ open, onOpenChange, onSuccess }: Bat
           // Update all matching trackers in this torrent's list
           const updatedTrackers = item.trackers.map(tr => {
             if (tr.announce.startsWith(oldPrefix)) {
-              return { ...tr, announce: tr.announce.replace(oldPrefix, newPrefix) }
+              return { ...tr, announce: newPrefix + tr.announce.slice(oldPrefix.length) }
             }
             return tr
           })
@@ -149,7 +149,11 @@ export function BatchReplaceTrackerDialog({ open, onOpenChange, onSuccess }: Bat
         }
       }
 
-      toast.success(t('common.replace_success', { count: successCount }))
+      if (successCount === matchingTorrents.length) {
+        toast.success(t('common.replace_success', { count: successCount }))
+      } else {
+        toast.error(t('common.replace_partial', { count: successCount, total: matchingTorrents.length }))
+      }
       onOpenChange(false)
       onSuccess?.()
       setStep("input")
@@ -179,7 +183,7 @@ export function BatchReplaceTrackerDialog({ open, onOpenChange, onSuccess }: Bat
              <div>
                 <DialogTitle className="text-2xl font-medium tracking-tight">{t('common.batch_replace_tracker')}</DialogTitle>
                 <DialogDescription className="text-base font-medium opacity-70">
-                   {step === "input" ? "通过输入前缀，批量更新命中种子的 Tracker 地址。" : `发现了 ${matchingTorrents.length} 个匹配的种子。`}
+                   {step === "input" ? t('common.replace_desc') : t('common.matches', { count: matchingTorrents.length })}
                 </DialogDescription>
              </div>
         </DialogHeader>
@@ -213,7 +217,7 @@ export function BatchReplaceTrackerDialog({ open, onOpenChange, onSuccess }: Bat
               <div className="bg-amber-500/10 border border-amber-500/20 rounded-2xl p-4 flex gap-3">
                 <AlertCircle className="h-5 w-5 text-amber-500 shrink-0" />
                 <p className="text-sm text-amber-700 dark:text-amber-400 leading-relaxed font-medium">
-                  该操作将遍历所有正在进行的任务。修改 Tracker 地址的前缀部分可能会导致种子短暂掉线，系统会自动尝试重连。
+                  {t('common.replace_warning')}
                 </p>
               </div>
             </div>
@@ -227,9 +231,9 @@ export function BatchReplaceTrackerDialog({ open, onOpenChange, onSuccess }: Bat
                
                <div className="flex flex-col sm:flex-row items-center justify-center gap-4 py-4 px-2">
                   <div className="flex flex-col items-center gap-2 min-w-0 w-full sm:flex-1">
-                    <span className="text-[10px] font-medium uppercase tracking-widest text-muted-foreground/40">PREFIX OLD</span>
+                    <span className="text-[10px] font-medium uppercase tracking-widest text-muted-foreground/40">{t('common.old_tracker')}</span>
                     <div className="w-full bg-muted/50 p-3 rounded-2xl border border-muted/50 text-center transition-colors group/old">
-                      <span className="text-xs font-mono font-medium break-all line-clamp-2 leading-relaxed" title={oldTracker}>{oldTracker}</span>
+                      <span className="text-xs font-mono font-medium break-all leading-relaxed" title={oldTracker}>{oldTracker}</span>
                     </div>
                   </div>
                   
@@ -238,9 +242,9 @@ export function BatchReplaceTrackerDialog({ open, onOpenChange, onSuccess }: Bat
                   </div>
                   
                   <div className="flex flex-col items-center gap-2 min-w-0 w-full sm:flex-1">
-                    <span className="text-[10px] font-medium uppercase tracking-widest text-primary/40">PREFIX NEW</span>
+                    <span className="text-[10px] font-medium uppercase tracking-widest text-primary/40">{t('common.new_tracker')}</span>
                     <div className="w-full bg-primary/5 p-3 rounded-2xl border border-primary/20 text-center transition-colors">
-                      <span className="text-xs font-mono font-medium text-primary break-all line-clamp-2 leading-relaxed" title={newTracker}>{newTracker}</span>
+                      <span className="text-xs font-mono font-medium text-primary break-all leading-relaxed" title={newTracker}>{newTracker}</span>
                     </div>
                   </div>
                </div>
@@ -253,23 +257,23 @@ export function BatchReplaceTrackerDialog({ open, onOpenChange, onSuccess }: Bat
             <Button
               className="w-full h-12 rounded-2xl font-medium tracking-widest uppercase transition-all shadow-lg shadow-primary/20 bg-primary hover:scale-[1.01] active:scale-[0.99] text-xs"
               onClick={handleSearch}
-              disabled={isSearching || !oldTracker || !newTracker}
+              disabled={isSearching || !oldTracker.trim() || !newTracker.trim() || oldTracker.trim() === newTracker.trim()}
             >
               {isSearching ? <RefreshCw className="h-4 w-4 animate-spin" /> : 
-               <><Search className="h-4 w-4 mr-2" /> 扫描匹配种子</>}
+               <><Search className="h-4 w-4 mr-2" /> {t('common.find_matches')}</>}
             </Button>
           ) : (
-            <div className="flex gap-3 w-full">
+            <div className="flex flex-col-reverse sm:flex-row gap-3 w-full">
               <Button
                 variant="ghost"
-                className="flex-1 h-12 rounded-2xl font-medium tracking-widest uppercase text-xs"
+                className="sm:flex-1 h-12 rounded-2xl font-medium sm:tracking-widest uppercase text-xs"
                 onClick={() => setStep("input")}
                 disabled={isReplacing}
               >
-                返回修改
+                {t('common.back')}
               </Button>
               <Button
-                className="flex-[2] h-12 rounded-2xl font-medium tracking-widest uppercase text-xs shadow-lg shadow-primary/20"
+                className="sm:flex-[2] h-12 rounded-2xl font-medium sm:tracking-widest uppercase text-xs shadow-lg shadow-primary/20"
                 onClick={handleReplace}
                 disabled={isReplacing}
               >

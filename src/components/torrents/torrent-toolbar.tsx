@@ -166,11 +166,11 @@ export function TorrentToolbar({
   const { t } = useI18n()
 
   return (
-    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 flex-wrap">
+    <div className="flex items-center justify-between gap-1 md:gap-4 flex-wrap">
       <div className="flex items-center gap-2 md:gap-4 flex-wrap pb-1 sm:pb-0">
-        <h2 className="text-xl font-bold tracking-tight whitespace-nowrap mr-2">{t('common.torrents')}</h2>
+        <h2 className="sr-only md:not-sr-only md:text-xl font-bold tracking-tight whitespace-nowrap mr-2">{t('common.torrents')}</h2>
 
-        <div className="flex items-center bg-muted/60 p-1 rounded-xl shrink-0">
+        {!isMobile && <div className="flex items-center bg-muted/60 p-1 rounded-xl shrink-0">
           <Button
             variant="ghost"
             size="icon"
@@ -180,6 +180,7 @@ export function TorrentToolbar({
                 ? "bg-background shadow-sm text-primary"
                 : "text-muted-foreground hover:bg-muted"
             )}
+            aria-label={t("groups.list", "List view")}
             onClick={() => onViewModeChange("list")}
           >
             <List className="h-4 w-4" />
@@ -193,11 +194,12 @@ export function TorrentToolbar({
                 ? "bg-background shadow-sm text-primary"
                 : "text-muted-foreground hover:bg-muted"
             )}
+            aria-label={t("groups.grid", "Grid view")}
             onClick={() => onViewModeChange("grid")}
           >
             <LayoutGrid className="h-4 w-4" />
           </Button>
-        </div>
+        </div>}
 
         <FilterPanel
           trackers={trackers}
@@ -212,7 +214,7 @@ export function TorrentToolbar({
           clearFilters={clearFilters}
         />
 
-        <div className="flex items-center bg-muted/60 p-1 rounded-xl shrink-0">
+        {!isMobile && <div className="flex items-center bg-muted/60 p-1 rounded-xl shrink-0">
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon" aria-label={t('common.display_columns', 'Display Columns')} className="h-8 w-8 rounded-lg transition-all duration-200 text-muted-foreground hover:bg-muted">
@@ -286,14 +288,14 @@ export function TorrentToolbar({
               </div>
             </DropdownMenuContent>
           </DropdownMenu>
-        </div>
+        </div>}
       </div>
 
-      <div className="flex gap-2 w-full lg:w-auto flex-wrap justify-start lg:justify-end pb-1 sm:pb-0">
+      <div className="flex gap-1 md:gap-2 flex-wrap justify-start lg:justify-end pb-1 sm:pb-0">
         <div className="flex items-center bg-muted/60 p-1 rounded-xl shrink-0">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" className="h-8 px-2 md:px-3.5 rounded-lg font-medium bg-background/60 hover:bg-background hover:shadow-sm transition-all text-xs text-muted-foreground hover:text-primary flex items-center gap-1.5 border-none">
+              <Button aria-label={t("common.tools")} variant="ghost" className="size-11 md:size-auto md:h-8 px-2 md:px-3.5 rounded-lg font-medium bg-background/60 hover:bg-background hover:shadow-sm transition-all text-xs text-muted-foreground hover:text-primary flex items-center gap-1.5 border-none">
                 <Wrench className="h-3.5 w-3.5" />
                 <span className="hidden md:inline">{t('common.tools')}</span>
                 <ChevronDown className="h-3 w-3 opacity-50 hidden md:inline" />
@@ -320,9 +322,9 @@ export function TorrentToolbar({
 
         <div className="flex items-center bg-muted/60 p-1 rounded-xl shrink-0">
           <AddTorrentDialog onSuccess={fetchData}>
-            <Button variant="default" className="h-8 px-2 md:px-4 rounded-lg font-medium gap-2 shadow-md shadow-primary/10 text-xs border-none">
+            <Button variant="default" className="h-11 md:h-8 px-2 md:px-4 rounded-lg font-medium gap-2 shadow-md shadow-primary/10 text-xs border-none">
               <Plus className="h-3.5 w-3.5" />
-              <span className="hidden md:inline">{t('common.add_torrent')}</span>
+              <span>{t('common.add_torrent')}</span>
             </Button>
           </AddTorrentDialog>
         </div>
@@ -330,7 +332,8 @@ export function TorrentToolbar({
         <div className="flex items-center bg-muted/60 p-1 rounded-xl gap-1 shrink-0">
           <Button
             variant="ghost"
-            className="h-8 px-3.5 md:px-3.5 rounded-lg font-medium bg-background/60 hover:bg-background hover:shadow-sm transition-all text-xs text-muted-foreground hover:text-primary flex items-center gap-1.5"
+            className="size-11 md:size-auto md:h-8 px-2 md:px-3.5 rounded-lg font-medium bg-background/60 hover:bg-background hover:shadow-sm transition-all text-xs text-muted-foreground hover:text-primary flex items-center gap-1.5"
+            aria-label={t("common.resume_all")}
             onClick={() => onGlobalAction("start")}
           >
             <Play className="h-3.5 w-3.5" />
@@ -338,7 +341,8 @@ export function TorrentToolbar({
           </Button>
           <Button
             variant="ghost"
-            className="h-8 px-3.5 md:px-3.5 rounded-lg font-medium bg-background/60 hover:bg-background hover:shadow-sm transition-all text-xs text-muted-foreground hover:text-primary flex items-center gap-1.5"
+            className="size-11 md:size-auto md:h-8 px-2 md:px-3.5 rounded-lg font-medium bg-background/60 hover:bg-background hover:shadow-sm transition-all text-xs text-muted-foreground hover:text-primary flex items-center gap-1.5"
+            aria-label={t("common.pause_all")}
             onClick={() => onGlobalAction("stop")}
           >
             <Pause className="h-3.5 w-3.5" />

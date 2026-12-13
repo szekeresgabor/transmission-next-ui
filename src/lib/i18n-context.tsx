@@ -5,55 +5,57 @@ import en from "@/locales/en.json"
 import zh from "@/locales/zh.json"
 
 type Locale = "en" | "zh"
+type Translate = (path: string, args?: Record<string, unknown> | string, defaultValue?: string) => string
 
 const I18nContext = React.createContext<{
   locale: Locale
-  setLocale: (l: Locale) => void
-  t: (path: string, args?: Record<string, unknown> | string, defaultValue?: string) => string
+  setLocale: (locale: Locale) => void
+  t: Translate
 } | null>(null)
 
+function lookup(dictionary: unknown, path: string) {
+  let current = dictionary
+  for (const key of path.split(".")) {
+    if (!current || typeof current !== "object" || !Object.hasOwn(current, key)) return
+    current = (current as Record<string, unknown>)[key]
+  }
+  return typeof current === "string" && current ? current : undefined
+}
+
 export function I18nProvider({ children }: { children: React.ReactNode }) {
-  const [locale, setLocaleState] = React.useState<Locale>("zh")
+  const [locale, setLocaleState] = React.useState<Locale>(() => {
+    try {
+      return localStorage.getItem("transmission-locale") === "zh" ? "zh" : "en"
+    } catch {
+      return "en"
+    }
+  })
 
-  // Load locale from storage on mount
   React.useEffect(() => {
-    const savedLocale = localStorage.getItem("transmission-locale") as Locale
-    if (savedLocale && (savedLocale === "en" || savedLocale === "zh")) {
-      setLocaleState(savedLocale)
-    }
-  }, [])
+    document.documentElement.lang = locale === "zh" ? "zh-Hans" : "en"
+  }, [locale])
 
-  const setLocale = (l: Locale) => {
-    setLocaleState(l)
-    localStorage.setItem("transmission-locale", l)
+  const setLocale = (value: Locale) => {
+    setLocaleState(value)
+    try {
+      localStorage.setItem("transmission-locale", value)
+    } catch {
+      // The selected language still works when storage is disabled.
+    }
   }
 
-  const t = (path: string, args?: Record<string, unknown> | string, defaultValue?: string): string => {
-    const data = locale === "en" ? en : zh
-    const keys = path.split(".")
-    let current: unknown = data
-    for (const key of keys) {
-      if (typeof current !== 'object' || current === null || !(key in current)) {
-        return (typeof args === 'string' ? args : defaultValue) || path
-      }
-      current = (current as Record<string, unknown>)[key]
-    }
+  const t = React.useCallback<Translate>((path, args, defaultValue) => {
+    const text = (locale === "zh" ? lookup(zh, path) : undefined)
+      ?? lookup(en, path)
+      ?? (typeof args === "string" ? args : defaultValue)
+      ?? path
+    if (!args || typeof args === "string") return text
+    return text.replace(/\{(\w+)\}/g, (placeholder, key) =>
+      Object.hasOwn(args, key) ? String(args[key]) : placeholder
+    )
+  }, [locale])
 
-    let result = current as string
-    if (typeof args === 'object' && args !== null) {
-      Object.entries(args).forEach(([key, value]) => {
-        result = result.replace(new RegExp(`\\{${key}\\}`, 'g'), String(value))
-      })
-    }
-
-    return result
-  }
-
-  return (
-    <I18nContext.Provider value={{ locale, setLocale, t }}>
-      {children}
-    </I18nContext.Provider>
-  )
+  return <I18nContext.Provider value={{ locale, setLocale, t }}>{children}</I18nContext.Provider>
 }
 
 // eslint-disable-next-line react-refresh/only-export-components

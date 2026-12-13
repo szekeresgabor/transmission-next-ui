@@ -33,3 +33,9 @@ test("builds complete wanted and unwanted index lists", () => {
     "files-unwanted": [1, 2],
   })
 })
+
+test("never sends an empty index array, which Transmission treats as all files", () => {
+  expect(buildFileSelectionArgs(2, [])).toEqual({ "files-unwanted": [0, 1] })
+  expect(buildFileSelectionArgs(2, [0, 1])).toEqual({ "files-wanted": [0, 1] })
+  expect(buildFileSelectionArgs(0, [])).toEqual({})
+})

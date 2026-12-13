@@ -56,8 +56,8 @@ export function FilterPanel({
   const hasActiveFilters = trackerFilter.length > 0 || dirFilter.length > 0 || labelFilter.length > 0
 
   const triggerButton = (
-    <Button variant="ghost" size="icon" className={cn(
-      "h-8 w-8 rounded-lg transition-all duration-200 relative",
+    <Button aria-label={t("common.filters", "Filters")} variant="ghost" size="icon" className={cn(
+      "size-11 md:size-8 rounded-lg transition-all duration-200 relative",
       hasActiveFilters ? "bg-background shadow-sm text-primary" : "text-muted-foreground hover:bg-muted"
     )}>
       <Filter className="h-4 w-4" />
@@ -72,8 +72,8 @@ export function FilterPanel({
       <div className="flex items-center bg-muted/60 p-1 rounded-xl shrink-0">
         <Sheet>
           <SheetTrigger asChild>{triggerButton}</SheetTrigger>
-          <SheetContent showCloseButton={false} side="bottom" className="rounded-t-[2rem] border-none bg-background/95 backdrop-blur-xl max-h-[85dvh] p-0 overflow-hidden flex flex-col">
-            <SheetHeader className="px-6 py-4 border-b border-muted/20 shrink-0">
+          <SheetContent side="bottom" className="rounded-t-[2rem] border-none bg-background max-h-[85dvh] p-0 overflow-hidden flex flex-col">
+            <SheetHeader className="pl-6 pr-14 py-4 border-b border-muted/20 shrink-0">
               <div className="flex items-center justify-between">
                 <SheetTitle className="text-xl font-bold tracking-tight">{t('common.filters', 'Filters')}</SheetTitle>
                 {hasActiveFilters && (
@@ -90,7 +90,7 @@ export function FilterPanel({
             </SheetHeader>
 
             <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain no-scrollbar p-6 space-y-8 pb-12">
-              <div className="space-y-4">
+              {trackers.length > 0 && <div className="space-y-4">
                 <div className="flex items-center gap-2 text-muted-foreground">
                   <Globe className="h-4 w-4" />
                   <h3 className="text-xs font-bold uppercase tracking-widest">{t('common.filter_by_tracker')}</h3>
@@ -112,7 +112,7 @@ export function FilterPanel({
                     </button>
                   ))}
                 </div>
-              </div>
+              </div>}
 
               <div className="space-y-4">
                 <div className="flex items-center gap-2 text-muted-foreground">

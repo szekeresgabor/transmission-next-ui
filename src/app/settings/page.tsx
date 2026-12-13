@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react"
 import {
   Shield,
   HardDrive,
+  Folder,
   Network,
   Lock,
   Terminal,
@@ -14,6 +15,7 @@ import {
 } from "lucide-react"
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
+import { NativeGroupSettings } from "@/components/native-group-settings"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
@@ -21,9 +23,29 @@ import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 
 import { useI18n } from "@/lib/i18n-context"
+import { APP_CONFIG } from "@/lib/config"
 import { rpc } from "@/lib/rpc-client"
 import { type Session } from "@/lib/rpc-types"
 import { useAppSettings } from "@/lib/app-settings-context"
+
+function Toggle({ label, checked, onChange }: { label: string, checked: boolean, onChange?: (active: boolean) => void }) {
+  const indicator = (
+    <span className={cn("relative block h-6 w-11 rounded-full transition-colors", checked ? "bg-primary" : "bg-muted")}>
+      <span className={cn("absolute top-1 size-4 rounded-full bg-white shadow-sm", checked ? "right-1" : "left-1")} />
+    </span>
+  )
+  if (!onChange) return indicator
+  return (
+    <button type="button" className="flex size-11 shrink-0 items-center rounded-lg" role="switch"
+      aria-label={label} aria-checked={checked} onClick={() => onChange(!checked)}>
+      {indicator}
+    </button>
+  )
+}
+
+function timeString(minutes: number) {
+  return [Math.floor(minutes / 60), minutes % 60].map(part => String(part).padStart(2, "0")).join(":")
+}
 
 export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState("general")
@@ -41,8 +63,8 @@ export default function SettingsPage() {
     try {
       const data = await rpc.getSession()
       setSession(data)
-    } catch (err) {
-      console.error("Failed to fetch session settings:", err)
+    } catch {
+      setSession(null)
     } finally {
       setLoading(false)
     }
@@ -80,8 +102,7 @@ export default function SettingsPage() {
       toast.success(t('settings.actions.apply_success', 'Success'), {
         description: t('settings.actions.apply_desc', 'Settings updated successfully!'),
       })
-    } catch (err) {
-      console.error("Failed to apply settings:", err)
+    } catch {
       toast.error(t('settings.actions.apply_failed', 'Error'), {
         description: t('settings.actions.apply_error_desc', 'Failed to apply changes to the daemon.'),
       })
@@ -131,6 +152,7 @@ export default function SettingsPage() {
 
   const tabs = [
     { id: "general", label: t('settings.tabs.speed'), icon: Zap },
+    { id: "groups", label: t('groups.title', 'Groups'), icon: Folder },
     { id: "transfers", label: t('settings.tabs.transfers'), icon: HardDrive },
     { id: "network", label: t('settings.tabs.network'), icon: Network },
     { id: "peers", label: t('settings.tabs.peers'), icon: Shield },
@@ -138,33 +160,39 @@ export default function SettingsPage() {
     { id: "remote", label: t('settings.tabs.remote'), icon: Terminal },
   ]
 
-  const Toggle = ({ field, localValue, setLocalValue }: { field?: keyof Session, localValue?: boolean, setLocalValue?: (v: boolean) => void }) => {
-    const active = field ? !!getValue(field) : !!localValue
-    return (
-      <div 
-        onClick={() => {
-          if (field) handleChange(field, !active)
-          else if (setLocalValue) setLocalValue(!active)
-        }}
-        className={cn(
-          "h-6 w-11 rounded-full transition-all duration-300 relative cursor-pointer",
-          active ? "bg-primary shadow-[0_0_12px_rgba(var(--primary),0.4)]" : "bg-muted"
-        )}
-      >
-        <div className={cn(
-          "absolute top-1 h-4 w-4 rounded-full bg-white shadow-sm transition-all duration-300",
-          active ? "right-1" : "left-1"
-        )} />
-      </div>
-    )
-  }
+  const toggle = (field: keyof Session, label: string) => (
+    <Toggle checked={!!getValue(field)} label={label} onChange={active => handleChange(field, active)} />
+  )
+  const hasChanges = Object.keys(pendingChanges).length > 0 || pendingRefreshInterval !== null || pendingAutoRefresh !== null
+  const scheduleEnabled = getValue("alt-speed-time-enabled")
+  const scheduleDays = getValue("alt-speed-time-day")
+  const scheduleBegin = getValue("alt-speed-time-begin")
+  const scheduleEnd = getValue("alt-speed-time-end")
+  const ratio = getValue("seedRatioLimit")
+  const idle = getValue("idle-seeding-limit")
+  const invalidRatio = ratio !== undefined && ("seedRatioLimit" in pendingChanges || pendingChanges.seedRatioLimited)
+    && (!Number.isFinite(ratio) || ratio < 0)
+  const invalidIdle = idle !== undefined && ("idle-seeding-limit" in pendingChanges || pendingChanges["idle-seeding-limit-enabled"])
+    && (!Number.isInteger(idle) || idle < 1 || idle > 65535)
+  const invalidSchedule = scheduleEnabled && scheduleDays === 0
+    && ("alt-speed-time-day" in pendingChanges || pendingChanges["alt-speed-time-enabled"])
+  const scheduleFields = [
+    { key: "alt-speed-time-begin", value: scheduleBegin, label: t("settings.speed.from", "From") },
+    { key: "alt-speed-time-end", value: scheduleEnd, label: t("settings.speed.until", "Until") },
+  ] as const
+  // Transmission uses one bit per day, starting with Sunday.
+  const days = [
+    t("settings.speed.sun", "Sun"), t("settings.speed.mon", "Mon"), t("settings.speed.tue", "Tue"),
+    t("settings.speed.wed", "Wed"), t("settings.speed.thu", "Thu"), t("settings.speed.fri", "Fri"),
+    t("settings.speed.sat", "Sat"),
+  ]
 
   if (loading && !session) {
     return (
       <div className="flex items-center justify-center min-h-screen">
         <div className="animate-pulse flex flex-col items-center gap-4">
           <div className="h-12 w-12 rounded-full border-4 border-primary border-t-transparent animate-spin"></div>
-          <p className="text-muted-foreground font-medium">Loading session settings...</p>
+          <p className="text-muted-foreground font-medium">{t("settings.loading", "Loading session settings…")}</p>
         </div>
       </div>
     )
@@ -178,15 +206,16 @@ export default function SettingsPage() {
           <p className="text-sm text-muted-foreground italic">{t('settings.desc')}</p>
         </div>
 
-        <div className="flex flex-col lg:flex-row gap-8 lg:gap-8">
+        <div className="flex flex-col gap-5 lg:flex-row lg:gap-8">
           {/* Sidebar Tabs */}
-          <div className="flex flex-row lg:flex-col gap-1 overflow-x-auto lg:overflow-visible pb-2 lg:pb-0 lg:w-[240px] shrink-0 no-scrollbar">
+          <div className="grid grid-cols-2 gap-1 sm:grid-cols-4 lg:flex lg:w-[210px] lg:shrink-0 lg:flex-col">
             {tabs.map((tab) => (
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
+                aria-pressed={activeTab === tab.id}
                 className={cn(
-                  "flex items-center gap-3 px-4 py-2.5 lg:py-3 rounded-xl text-[10px] lg:text-xs uppercase tracking-widest font-black transition-all duration-300 whitespace-nowrap",
+                  "flex min-h-11 items-center gap-2 rounded-xl p-2 text-left text-xs font-medium lg:gap-3 lg:px-4 lg:text-sm",
                   activeTab === tab.id 
                     ? "bg-primary text-primary-foreground shadow-lg shadow-primary/25 scale-[1.02]" 
                     : "text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -199,9 +228,16 @@ export default function SettingsPage() {
           </div>
 
           {/* Content Area */}
-          <div className="flex-1 space-y-6 lg:space-y-8 animate-in slide-in-from-right-4 duration-500">
+          <fieldset disabled={saving} className="min-w-0 flex-1 space-y-6 lg:space-y-8 animate-in slide-in-from-right-4 duration-500">
+            {activeTab === "groups" && <NativeGroupSettings />}
+            {!session && activeTab !== "groups" && activeTab !== "page" && (
+              <div role="alert" className="space-y-3">
+                <p>{t("settings.loadError", "Could not load Transmission settings.")}</p>
+                <Button className="h-11" onClick={fetchSession}>{t("settings.retry", "Try again")}</Button>
+              </div>
+            )}
             
-            {activeTab === "general" && (
+            {session && activeTab === "general" && (
               <div className="space-y-6">
                 <Card className="border-none shadow-xl bg-card/60 backdrop-blur-md overflow-hidden">
                   <CardHeader className="p-5 pb-4">
@@ -216,24 +252,26 @@ export default function SettingsPage() {
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
                       <div className="space-y-3">
                         <div className="flex justify-between items-center">
-                          <label className="text-[11px] font-medium uppercase tracking-widest text-muted-foreground/70">{t('settings.speed.download')} (KB/s)</label>
-                          <Toggle field="speed-limit-down-enabled" />
+                          <label className="text-[11px] font-medium uppercase tracking-widest text-muted-foreground/70">{t('settings.speed.download')}</label>
+                          {toggle("speed-limit-down-enabled", t("settings.speed.download"))}
                         </div>
                         <Input 
                           type="number" 
-                          value={getValue("speed-limit-down")} 
+                          aria-label={t("settings.speed.download")}
+                          value={getValue("speed-limit-down")}
                           onChange={(e) => handleChange("speed-limit-down", parseInt(e.target.value) || 0)}
                           className="h-11 md:h-12 rounded-xl bg-muted/40 border-none text-numeric" 
                         />
                       </div>
                       <div className="space-y-3">
                         <div className="flex justify-between items-center">
-                          <label className="text-[11px] font-medium uppercase tracking-widest text-muted-foreground/70">{t('settings.speed.upload')} (KB/s)</label>
-                          <Toggle field="speed-limit-up-enabled" />
+                          <label className="text-[11px] font-medium uppercase tracking-widest text-muted-foreground/70">{t('settings.speed.upload')}</label>
+                          {toggle("speed-limit-up-enabled", t("settings.speed.upload"))}
                         </div>
                         <Input 
                           type="number" 
-                          value={getValue("speed-limit-up")} 
+                          aria-label={t("settings.speed.upload")}
+                          value={getValue("speed-limit-up")}
                           onChange={(e) => handleChange("speed-limit-up", parseInt(e.target.value) || 0)}
                           className="h-11 md:h-12 rounded-xl bg-muted/40 border-none text-numeric" 
                         />
@@ -253,36 +291,83 @@ export default function SettingsPage() {
                               <p className="text-[11px] md:text-xs text-muted-foreground/70">{t('settings.speed.alt_desc')}</p>
                             </div>
                          </div>
-                         <Toggle field="alt-speed-enabled" />
+                         {toggle("alt-speed-enabled", t("settings.speed.alt_title"))}
                       </div>
                       
-                      <div className={cn("grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8 transition-opacity", !getValue("alt-speed-enabled") && "opacity-50 grayscale pointer-events-none")}>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
                         <div className="space-y-2">
-                          <label className="text-[11px] font-semibold text-muted-foreground/70 uppercase tracking-tighter">{t('settings.speed.alt_download')} (KB/s)</label>
+                          <label className="text-[11px] font-semibold text-muted-foreground/70 uppercase tracking-tighter">{t('settings.speed.alt_download')}</label>
                           <Input 
                             type="number" 
-                            value={getValue("alt-speed-down")} 
+                            aria-label={t("settings.speed.alt_download")}
+                            value={getValue("alt-speed-down")}
                             onChange={(e) => handleChange("alt-speed-down", parseInt(e.target.value) || 0)}
                             className="h-11 md:h-12 rounded-xl bg-muted/40 border-none text-numeric" 
                           />
                         </div>
                         <div className="space-y-2">
-                          <label className="text-[11px] font-semibold text-muted-foreground/70 uppercase tracking-tighter">{t('settings.speed.alt_upload')} (KB/s)</label>
+                          <label className="text-[11px] font-semibold text-muted-foreground/70 uppercase tracking-tighter">{t('settings.speed.alt_upload')}</label>
                           <Input 
                             type="number" 
-                            value={getValue("alt-speed-up")} 
+                            aria-label={t("settings.speed.alt_upload")}
+                            value={getValue("alt-speed-up")}
                             onChange={(e) => handleChange("alt-speed-up", parseInt(e.target.value) || 0)}
                             className="h-11 md:h-12 rounded-xl bg-muted/40 border-none text-numeric" 
                           />
                         </div>
                       </div>
+                      {scheduleEnabled !== undefined && scheduleBegin !== undefined && scheduleEnd !== undefined && scheduleDays !== undefined && (
+                        <div className="space-y-3 border-t pt-4">
+                          <div className="flex items-center justify-between gap-3">
+                            <div>
+                              <p className="font-medium">{t("settings.speed.schedule", "Schedule alternative limits")}</p>
+                              <p className="text-xs text-muted-foreground">{t("settings.speed.scheduleHint", "Times use the clock on the Mac running Transmission.")}</p>
+                            </div>
+                            {toggle("alt-speed-time-enabled", t("settings.speed.schedule", "Schedule alternative limits"))}
+                          </div>
+                          {scheduleEnabled && (
+                            <>
+                              <div className="grid grid-cols-2 gap-3">
+                                {scheduleFields.map(({ key, value, label }) => (
+                                  <label key={key} className="grid min-w-0 gap-1">
+                                    {label}
+                                    <Input
+                                      type="time" className="h-11" value={timeString(value ?? 0)}
+                                      onChange={event => {
+                                        if (!event.target.value) return
+                                        const [hour, minute] = event.target.value.split(":").map(Number)
+                                        handleChange(key, hour * 60 + minute)
+                                      }}
+                                    />
+                                  </label>
+                                ))}
+                              </div>
+                              <div className="flex flex-wrap gap-1">
+                                {days.map((day, index) => {
+                                  const mask = 1 << index
+                                  const selected = !!(scheduleDays & mask)
+                                  return (
+                                    <Button
+                                      key={day} variant={selected ? "default" : "outline"} className="h-11 min-w-11 flex-1"
+                                      aria-pressed={selected} onClick={() => handleChange("alt-speed-time-day", scheduleDays ^ mask)}
+                                    >
+                                      {day}
+                                    </Button>
+                                  )
+                                })}
+                              </div>
+                              {invalidSchedule && <p role="alert" className="text-destructive">{t("settings.speed.selectDay", "Choose at least one day.")}</p>}
+                            </>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </CardContent>
                 </Card>
               </div>
             )}
 
-            {activeTab === "transfers" && (
+            {session && activeTab === "transfers" && (
               <div className="space-y-6">
                  <Card className="border-none shadow-xl bg-card/60 backdrop-blur-md overflow-hidden">
                   <CardHeader className="p-5 pb-4">
@@ -295,7 +380,8 @@ export default function SettingsPage() {
                         <div className="space-y-2">
                           <label className="text-[11px] font-medium uppercase tracking-widest text-muted-foreground/70 italic">{t('settings.transfers.default_location')}</label>
                           <Input 
-                            value={getValue("download-dir")} 
+                            aria-label={t("settings.transfers.default_location")}
+                            value={getValue("download-dir")}
                             onChange={(e) => handleChange("download-dir", e.target.value)}
                             className="h-11 md:h-12 rounded-xl bg-muted/40 border-none font-mono text-xs font-bold" 
                           />
@@ -306,10 +392,11 @@ export default function SettingsPage() {
                                 <p className="text-sm md:text-base font-medium tracking-normal">{t('settings.transfers.incomplete_dir')}</p>
                                 <p className="text-[11px] text-muted-foreground/70 italic">{t('settings.transfers.incomplete_dir_desc')}</p>
                              </div>
-                             <Toggle field="incomplete-dir-enabled" />
+                             {toggle("incomplete-dir-enabled", t("settings.transfers.incomplete_dir"))}
                           </div>
                           <Input 
-                            value={getValue("incomplete-dir")} 
+                            aria-label={t("settings.transfers.incomplete_dir")}
+                            value={getValue("incomplete-dir")}
                             onChange={(e) => handleChange("incomplete-dir", e.target.value)}
                             className={cn("h-11 md:h-12 rounded-xl bg-muted/40 border-none font-mono text-xs font-bold transition-opacity", !getValue("incomplete-dir-enabled") && "opacity-50")} 
                           />
@@ -322,11 +409,12 @@ export default function SettingsPage() {
                         <div className="space-y-3">
                           <div className="flex justify-between items-center">
                              <label className="text-[11px] font-medium uppercase tracking-widest text-muted-foreground/70">{t('settings.transfers.download_queue')}</label>
-                             <Toggle field="download-queue-enabled" />
+                             {toggle("download-queue-enabled", t("settings.transfers.download_queue"))}
                           </div>
                           <Input 
                             type="number" 
-                            value={getValue("download-queue-size")} 
+                            aria-label={t("settings.transfers.download_queue")}
+                            value={getValue("download-queue-size")}
                             onChange={(e) => handleChange("download-queue-size", parseInt(e.target.value) || 0)}
                             className="h-11 md:h-12 rounded-xl bg-muted/40 border-none text-numeric" 
                           />
@@ -334,11 +422,12 @@ export default function SettingsPage() {
                         <div className="space-y-3">
                           <div className="flex justify-between items-center">
                              <label className="text-[11px] font-medium uppercase tracking-widest text-muted-foreground/70">{t('settings.transfers.seed_queue')}</label>
-                             <Toggle field="seed-queue-enabled" />
+                             {toggle("seed-queue-enabled", t("settings.transfers.seed_queue"))}
                           </div>
                           <Input 
                             type="number" 
-                            value={getValue("seed-queue-size")} 
+                            aria-label={t("settings.transfers.seed_queue")}
+                            value={getValue("seed-queue-size")}
                             onChange={(e) => handleChange("seed-queue-size", parseInt(e.target.value) || 0)}
                             className="h-11 md:h-12 rounded-xl bg-muted/40 border-none text-numeric" 
                           />
@@ -353,22 +442,54 @@ export default function SettingsPage() {
                             <p className="text-sm font-bold">{t('settings.transfers.append_part')}</p>
                             <p className="text-[11px] text-muted-foreground/60">{t('settings.transfers.append_part_desc')}</p>
                           </div>
-                          <Toggle field="rename-partial-files" />
+                          {toggle("rename-partial-files", t("settings.transfers.append_part"))}
                         </div>
                         <div className="flex items-center justify-between gap-4">
                           <div>
                             <p className="text-sm font-bold">{t('settings.transfers.start_added')}</p>
                             <p className="text-[11px] text-muted-foreground/60">{t('settings.transfers.start_added_desc')}</p>
                           </div>
-                          <Toggle field="start-added-torrents" />
+                          {toggle("start-added-torrents", t("settings.transfers.start_added"))}
                         </div>
                      </div>
+                     {(ratio !== undefined || idle !== undefined) && (
+                       <div className="grid gap-6 border-t pt-5 md:grid-cols-2">
+                         {ratio !== undefined && getValue("seedRatioLimited") !== undefined && (
+                           <div className="space-y-2">
+                             <div className="flex items-center justify-between gap-2">
+                               <label htmlFor="seed-ratio" className="font-medium">{t("settings.transfers.ratio", "Stop seeding at ratio")}</label>
+                               {toggle("seedRatioLimited", t("settings.transfers.ratio", "Stop seeding at ratio"))}
+                             </div>
+                             <Input
+                               id="seed-ratio" type="number" className="h-11" inputMode="decimal" min={0} step="any"
+                               value={Number.isNaN(ratio) ? "" : ratio} aria-invalid={invalidRatio}
+                               onChange={event => handleChange("seedRatioLimit", event.target.valueAsNumber)}
+                             />
+                             {invalidRatio && <p role="alert" className="text-destructive">{t("settings.transfers.invalidRatio", "Enter a ratio of zero or more.")}</p>}
+                           </div>
+                         )}
+                         {idle !== undefined && getValue("idle-seeding-limit-enabled") !== undefined && (
+                           <div className="space-y-2">
+                             <div className="flex items-center justify-between gap-2">
+                               <label htmlFor="seed-idle" className="font-medium">{t("settings.transfers.idle", "Stop when idle for (minutes)")}</label>
+                               {toggle("idle-seeding-limit-enabled", t("settings.transfers.idle", "Stop when idle for (minutes)"))}
+                             </div>
+                             <Input
+                               id="seed-idle" type="number" className="h-11" inputMode="numeric" min={1} max={65535}
+                               value={Number.isNaN(idle) ? "" : idle} aria-invalid={invalidIdle}
+                               onChange={event => handleChange("idle-seeding-limit", event.target.valueAsNumber)}
+                             />
+                             {invalidIdle && <p role="alert" className="text-destructive">{t("settings.transfers.invalidIdle", "Enter whole minutes from 1 to 65535.")}</p>}
+                           </div>
+                         )}
+                       </div>
+                     )}
                   </CardContent>
                 </Card>
               </div>
             )}
 
-            {activeTab === "network" && (
+            {session && activeTab === "network" && (
               <div className="space-y-6">
                  <Card className="border-none shadow-xl bg-card/60 backdrop-blur-md overflow-hidden">
                   <CardHeader className="p-5 pb-4">
@@ -380,7 +501,8 @@ export default function SettingsPage() {
                           <label className="text-[11px] font-medium uppercase tracking-widest text-muted-foreground/70">{t('settings.network.listening_port')}</label>
                           <Input 
                             type="number" 
-                            value={getValue("peer-port")} 
+                            aria-label={t("settings.network.listening_port")}
+                            value={getValue("peer-port")}
                             onChange={(e) => handleChange("peer-port", parseInt(e.target.value) || 0)}
                             className="h-11 md:h-12 rounded-xl bg-muted/40 border-none text-numeric" 
                           />
@@ -388,7 +510,7 @@ export default function SettingsPage() {
                         <div className="space-y-2 flex-grow">
                           <div className="flex items-center justify-between mb-2">
                              <span className="text-[11px] font-medium uppercase tracking-widest text-muted-foreground/70">{t('settings.network.randomize')}</span>
-                             <Toggle field="peer-port-random-on-start" />
+                             {toggle("peer-port-random-on-start", t("settings.network.randomize"))}
                           </div>
                           <Button 
                              variant="outline" 
@@ -414,14 +536,14 @@ export default function SettingsPage() {
                                 <p className="text-sm md:text-base font-medium tracking-tight leading-snug">{t('settings.network.upnp')}</p>
                                 <p className="text-[11px] text-muted-foreground/70">{t('settings.network.upnp_desc')}</p>
                              </div>
-                             <Toggle field="port-forwarding-enabled" />
+                             {toggle("port-forwarding-enabled", t("settings.network.upnp"))}
                           </div>
                           <div className="flex items-start justify-between gap-4">
                              <div>
                                 <p className="text-sm md:text-base font-medium tracking-tight leading-snug">{t('settings.network.utp')}</p>
                                 <p className="text-[11px] text-muted-foreground/70 italic">{t('settings.network.utp_desc')}</p>
                              </div>
-                             <Toggle field="utp-enabled" />
+                             {toggle("utp-enabled", t("settings.network.utp"))}
                           </div>
                       </div>
                   </CardContent>
@@ -429,7 +551,7 @@ export default function SettingsPage() {
               </div>
             )}
 
-            {activeTab === "peers" && (
+            {session && activeTab === "peers" && (
               <div className="space-y-6">
                  <Card className="border-none shadow-xl bg-card/60 backdrop-blur-md overflow-hidden">
                   <CardHeader className="p-5 pb-4">
@@ -440,17 +562,17 @@ export default function SettingsPage() {
                         <div className="p-4 bg-muted/20 rounded-2xl border border-muted/30 flex flex-col items-center gap-3 text-center transition-all hover:bg-muted/30">
                            <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center text-primary text-[10px] font-black">DHT</div>
                            <p className="text-[11px] font-bold text-muted-foreground tracking-tight">{t('settings.peers.dht')}</p>
-                           <Toggle field="dht-enabled" />
+                           {toggle("dht-enabled", t("settings.peers.dht"))}
                         </div>
                         <div className="p-4 bg-muted/20 rounded-2xl border border-muted/30 flex flex-col items-center gap-3 text-center transition-all hover:bg-muted/30">
                            <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center text-primary text-[10px] font-black">PEX</div>
                            <p className="text-[11px] font-bold text-muted-foreground tracking-tight">{t('settings.peers.pex')}</p>
-                           <Toggle field="pex-enabled" />
+                           {toggle("pex-enabled", t("settings.peers.pex"))}
                         </div>
                         <div className="p-4 bg-muted/20 rounded-2xl border border-muted/30 flex flex-col items-center gap-3 text-center transition-all hover:bg-muted/30">
                            <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center text-primary text-[10px] font-black">LPD</div>
                            <p className="text-[11px] font-bold text-muted-foreground tracking-tight">{t('settings.peers.lpd')}</p>
-                           <Toggle field="lpd-enabled" />
+                           {toggle("lpd-enabled", t("settings.peers.lpd"))}
                         </div>
                      </div>
 
@@ -496,10 +618,11 @@ export default function SettingsPage() {
                          <p className="text-[11px] font-medium uppercase tracking-widest text-muted-foreground/70 mb-1">{t('settings.peers.blocklist_url')}</p>
                          <p className="text-[11px] text-muted-foreground/60">{t('settings.peers.blocklist_desc')}</p>
                        </div>
-                       <Toggle field="blocklist-enabled" />
+                       {toggle("blocklist-enabled", t("settings.peers.blocklist"))}
                      </div>
                      <Input 
-                        value={getValue("blocklist-url")} 
+                        aria-label={t("settings.peers.blocklist_url")}
+                        value={getValue("blocklist-url")}
                         onChange={(e) => handleChange("blocklist-url", e.target.value)}
                         placeholder="http://example.com/blocklist.gz" 
                         className="h-11 md:h-12 rounded-xl bg-muted/40 border-none font-mono text-xs font-bold" 
@@ -524,6 +647,7 @@ export default function SettingsPage() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                        <button 
                          onClick={() => setPendingAutoRefresh(!getAutoRefresh())}
+                         aria-pressed={getAutoRefresh()}
                          className={cn(
                            "p-5 rounded-2xl border transition-all text-left flex flex-col gap-3 group relative overflow-hidden",
                            getAutoRefresh() 
@@ -538,7 +662,7 @@ export default function SettingsPage() {
                            )}>
                              <RefreshCw className={cn("h-5 w-5", getAutoRefresh() && "animate-spin-slow")} />
                            </div>
-                           <Toggle localValue={getAutoRefresh()} setLocalValue={setPendingAutoRefresh} />
+                           <Toggle checked={getAutoRefresh()} label={t('settings.page.auto_refresh')} />
                          </div>
                          <div>
                            <p className="text-sm font-bold tracking-tight">{t('settings.page.auto_refresh')}</p>
@@ -562,7 +686,8 @@ export default function SettingsPage() {
                              min={0.5}
                              step={0.5}
                              disabled={!getAutoRefresh()}
-                             value={getRefreshInterval() / 1000} 
+                             aria-label={t("settings.page.refresh_title")}
+                             value={getRefreshInterval() / 1000}
                              onChange={(e) => setPendingRefreshInterval(Math.round(parseFloat(e.target.value) * 1000) || 0)}
                              className="h-11 rounded-xl bg-background/50 border-none text-numeric flex-1 font-bold text-lg" 
                            />
@@ -580,7 +705,7 @@ export default function SettingsPage() {
               </div>
             )}
 
-            {activeTab === "remote" && (
+            {session && activeTab === "remote" && (
               <div className="space-y-6">
                  <Card className="border-none shadow-xl bg-card/60 backdrop-blur-md overflow-hidden">
                   <CardHeader className="p-5 pb-4">
@@ -590,7 +715,7 @@ export default function SettingsPage() {
                       <div className="space-y-4 p-5 md:p-6 bg-primary/5 rounded-3xl border border-primary/10">
                          <div className="flex justify-between items-center text-xs md:text-sm">
                             <span className="font-semibold text-muted-foreground tracking-tight">{t('settings.remote.client_version')}</span>
-                            <span className="text-numeric font-bold">v0.1.8</span>
+                            <span className="text-numeric font-bold">v{APP_CONFIG.version}</span>
                          </div>
                          <div className="flex justify-between items-center text-xs md:text-sm">
                             <span className="font-semibold text-muted-foreground tracking-tight">{t('settings.remote.rpc_version')}</span>
@@ -605,30 +730,32 @@ export default function SettingsPage() {
                 </Card>
               </div>
             )}
-          </div>
+          </fieldset>
         </div>
       </div>
       
       {/* Floating Action Buttons */}
-      <div className="fixed bottom-8 right-6 md:right-12 z-50 p-1.5 md:p-2 bg-background/80 backdrop-blur-2xl border border-muted/30 rounded-2xl shadow-2xl animate-in slide-in-from-bottom-8 ring-1 ring-black/5 dark:ring-white/10 w-[calc(100%-3rem)] md:w-auto">
+      {hasChanges && activeTab !== "groups" && (
+      <div className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-3 md:right-12 z-40 p-1.5 md:p-2 bg-background/80 backdrop-blur-2xl border border-muted/30 rounded-2xl shadow-2xl animate-in slide-in-from-bottom-8 ring-1 ring-black/5 dark:ring-white/10 w-[calc(100%-1.5rem)] md:w-auto">
          <div className="flex items-center gap-2">
             <Button 
-              disabled={saving || (Object.keys(pendingChanges).length === 0 && pendingRefreshInterval === null && pendingAutoRefresh === null)}
+              disabled={saving}
               onClick={discardChanges}
               variant="ghost" 
-              className="flex-1 md:flex-none rounded-xl text-[11px] md:text-xs font-bold h-10 md:h-11 px-6 hover:bg-muted/50 transition-colors uppercase tracking-widest"
+              className="flex-1 md:flex-none rounded-xl text-xs font-bold h-11 px-2 md:px-6 hover:bg-muted/50 transition-colors"
             >
               {t('settings.actions.discard')}
             </Button>
             <Button 
-              disabled={saving || (Object.keys(pendingChanges).length === 0 && pendingRefreshInterval === null && pendingAutoRefresh === null)}
+              disabled={saving || getRefreshInterval() < 500 || invalidRatio || invalidIdle || invalidSchedule}
               onClick={applyChanges}
-              className="flex-[2] md:flex-none rounded-xl text-[11px] md:text-xs font-bold h-10 md:h-11 px-8 shadow-lg shadow-primary/20 bg-primary text-primary-foreground hover:scale-[1.02] active:scale-[0.98] transition-all uppercase tracking-widest"
+              className="flex-[2] md:flex-none rounded-xl text-xs font-bold h-11 px-2 md:px-8 shadow-lg shadow-primary/20 bg-primary text-primary-foreground"
             >
               {saving ? <RefreshCw className="h-4 w-4 animate-spin" /> : t('settings.actions.apply')}
             </Button>
          </div>
       </div>
+      )}
     </>
   )
 }
