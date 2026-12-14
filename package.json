@@ -1,7 +1,7 @@
 {
   "name": "transmission-next-ui",
   "private": true,
-  "version": "0.3.6",
+  "version": "0.3.5",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,9 +10,7 @@
     "format": "prettier --write \"**/*.{ts,tsx}\"",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:installer": "node --test scripts/installer-check.mjs",
-    "test:mobile": "node scripts/mobile-smoke.cjs",
-    "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.node.json",
+    "typecheck": "tsc --noEmit",
     "preview": "vite preview"
   },
   "dependencies": {

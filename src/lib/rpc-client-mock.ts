@@ -10,7 +10,7 @@ class TransmissionRPCMock {
   }
 
   async request<T = any>(method: string, args?: any): Promise<T> {
-    console.log(`[RPC Mock] Request: ${method}`);
+    console.log(`[RPC Mock] Request: ${method}`, args);
     
     // Simulate network delay
     await new Promise(resolve => setTimeout(resolve, 300));
@@ -24,13 +24,6 @@ class TransmissionRPCMock {
         return MOCK_STATS as any;
       case "session-set":
       case "torrent-start":
-      case "torrent-start-now":
-      case "queue-move-top":
-      case "queue-move-up":
-      case "queue-move-down":
-      case "queue-move-bottom":
-      case "torrent-verify":
-      case "torrent-reannounce":
       case "torrent-stop":
       case "torrent-remove":
       case "torrent-set":
@@ -75,22 +68,6 @@ class TransmissionRPCMock {
 
   async startTorrents(ids?: (number | string)[]) {
     return this.request("torrent-start", { ids });
-  }
-
-  async startNow(ids: (number | string)[]) {
-    return this.request("torrent-start-now", { ids })
-  }
-
-  async moveQueue(ids: (number | string)[], direction: "top" | "up" | "down" | "bottom") {
-    return this.request("queue-move-" + direction, { ids })
-  }
-
-  async verifyTorrents(ids: (number | string)[]) {
-    return this.request("torrent-verify", { ids })
-  }
-
-  async reannounceTorrents(ids: (number | string)[]) {
-    return this.request("torrent-reannounce", { ids })
   }
 
   async stopTorrents(ids?: (number | string)[]) {

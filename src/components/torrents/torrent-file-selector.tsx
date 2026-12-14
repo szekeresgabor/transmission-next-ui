@@ -1,4 +1,4 @@
-import { Check, Minus, MoreVertical } from "lucide-react"
+import { Check, Minus } from "lucide-react"
 
 import { formatSize } from "@/lib/formatters"
 import { useI18n } from "@/lib/i18n-context"
@@ -10,7 +10,6 @@ interface TorrentFileSelectorProps {
   selectedFileIndexes: number[]
   onSelectionChange: (indexes: number[]) => void
   showProgress?: boolean
-  onEditFile?: (index: number) => void
   maxHeightClassName?: string
 }
 
@@ -39,7 +38,6 @@ export function TorrentFileSelector({
   selectedFileIndexes,
   onSelectionChange,
   showProgress = false,
-  onEditFile,
   maxHeightClassName = "max-h-52",
 }: TorrentFileSelectorProps) {
   const { t } = useI18n()
@@ -93,12 +91,12 @@ export function TorrentFileSelector({
               : 0
 
           return (
-            <div key={file.index} className="flex items-center border-b border-muted/20 last:border-0">
             <button
+              key={file.index}
               type="button"
               role="checkbox"
               aria-checked={checked}
-              className="flex min-h-11 min-w-0 flex-1 items-center gap-2 pl-3 pr-1 py-2 text-left hover:bg-muted/30"
+              className="flex min-h-11 w-full items-center gap-3 border-b border-muted/20 px-4 py-2 text-left last:border-0 hover:bg-muted/30"
               onClick={() => toggleFile(file.index)}
             >
               <SelectionCheckbox checked={checked} />
@@ -108,12 +106,12 @@ export function TorrentFileSelector({
               >
                 {file.name}
               </span>
-              <span className="w-14 sm:w-20 shrink-0 text-right text-[10px] tabular-nums text-muted-foreground">
+              <span className="w-20 shrink-0 text-right text-[10px] tabular-nums text-muted-foreground">
                 {formatSize(file.length)}
               </span>
               {showProgress && (
-                <span className="flex w-12 sm:w-32 shrink-0 items-center gap-2">
-                  <span className="hidden sm:block h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+                <span className="flex w-32 shrink-0 items-center gap-2">
+                  <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
                     <span
                       className="block h-full rounded-full bg-primary"
                       style={{ width: `${progress}%` }}
@@ -125,11 +123,6 @@ export function TorrentFileSelector({
                 </span>
               )}
             </button>
-            {onEditFile && <button type="button" className="grid size-11 shrink-0 place-items-center rounded-lg hover:bg-muted"
-              onClick={() => onEditFile(file.index)} aria-label={t("groups.fileOptions", "File options") + " " + file.name}>
-              <MoreVertical className="size-4" />
-            </button>}
-            </div>
           )
         })}
       </div>

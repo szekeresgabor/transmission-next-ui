@@ -1,5 +1,4 @@
 import * as React from "react"
-import { NativeGroupsProvider } from "@/lib/native-groups"
 import { Navbar } from "@/components/navbar"
 import { AppSidebar } from "@/components/app-sidebar"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
@@ -15,7 +14,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
     <div className="font-sans antialiased min-h-screen bg-background text-foreground">
       <ThemeProvider>
       <I18nProvider>
-        <NativeGroupsProvider>
         <SearchProvider>
           <AppSettingsProvider>
             <TooltipProvider>
@@ -31,7 +29,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
           </TooltipProvider>
           </AppSettingsProvider>
         </SearchProvider>
-        </NativeGroupsProvider>
       </I18nProvider>
       <Toaster position="top-center" />
     </ThemeProvider>

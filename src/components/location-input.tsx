@@ -14,6 +14,13 @@ import { rpc } from "@/lib/rpc-client"
 import { useI18n } from "@/lib/i18n-context"
 import { cn } from "@/lib/utils"
 
+const FALLBACK_PATHS = [
+  "/downloads",
+  "/downloads/movies",
+  "/downloads/tv",
+  "/downloads/music",
+]
+
 interface LocationInputProps {
   value: string
   onChange: (value: string) => void
@@ -26,7 +33,6 @@ interface LocationInputProps {
   label?: string
   /** When provided, skips internal RPC fetching and uses these options directly */
   externalOptions?: string[]
-  onDefault?: (path: string) => void
   leftIcon?: React.ComponentType<{ className?: string }>
   optionIcon?: React.ComponentType<{ className?: string }>
 }
@@ -42,7 +48,6 @@ export function LocationInput({
   id,
   label,
   externalOptions,
-  onDefault,
   leftIcon: LeftIcon,
   optionIcon: OptionIcon = FolderOpen,
 }: LocationInputProps) {
@@ -68,7 +73,9 @@ export function LocationInput({
 
         if (defaultDir) {
           paths.add(defaultDir)
-          onDefault?.(defaultDir)
+          if (value === "") {
+            onChange(defaultDir)
+          }
         }
 
         torrentsData.torrents.forEach((t: { downloadDir?: string }) => {
@@ -76,23 +83,27 @@ export function LocationInput({
         })
 
         const combinedPaths = Array.from(paths).sort()
-        setFetchedOptions(combinedPaths)
+        setFetchedOptions(combinedPaths.length > 0 ? combinedPaths : FALLBACK_PATHS)
       } catch (error) {
         console.error("Failed to fetch download paths:", error)
-        if (mounted) setFetchedOptions([])
+        if (mounted) {
+          setFetchedOptions(FALLBACK_PATHS)
+          if (value === "") onChange(FALLBACK_PATHS[0])
+        }
       }
     }
     fetchPaths()
 
     return () => { mounted = false }
-  }, [isExternal, onDefault])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isExternal])
 
   const options = isExternal ? externalOptions : fetchedOptions
 
   return (
     <div className="flex flex-col gap-2">
       {label && (
-        <label htmlFor={id} className="text-sm font-medium uppercase tracking-widest text-muted-foreground/60 ml-1">
+        <label className="text-sm font-medium uppercase tracking-widest text-muted-foreground/60 ml-1">
           {label}
         </label>
       )}
@@ -102,7 +113,6 @@ export function LocationInput({
         )}
         <Input
           id={id}
-          aria-label={label || t("common.save_location")}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           className={cn(
@@ -117,11 +127,10 @@ export function LocationInput({
           <DropdownMenu>
             <DropdownMenuTrigger asChild disabled={disabled}>
               <Button
-                aria-label={t("groups.chooseLocation", "Choose a download folder")}
                 variant="ghost"
                 size="icon"
                 className="h-10 w-10 rounded-xl text-muted-foreground hover:bg-muted/50 hover:text-foreground"
-                disabled={disabled || !options.length}
+                disabled={disabled}
               >
                 <ChevronDown className="h-5 w-5" />
               </Button>
@@ -133,7 +142,7 @@ export function LocationInput({
                 sideOffset={8}
                 className={cn(
                   "rounded-2xl border-muted/50 p-1 bg-card/95 backdrop-blur-xl shadow-2xl z-60 max-h-75 overflow-y-auto no-scrollbar",
-                  menuClassName, "max-w-[calc(100vw-2rem)]"
+                  menuClassName
                 )}
               >
                 {options.map((opt) => (

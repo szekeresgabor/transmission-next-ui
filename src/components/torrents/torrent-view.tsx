@@ -34,10 +34,6 @@ import { toast } from "sonner"
 import { RemoveTorrentDialog } from "@/components/torrents/remove-torrent-dialog"
 
 import { useI18n } from "@/lib/i18n-context"
-import { GroupChangeDialog } from "./group-change-dialog"
-import { GroupPicker } from "./group-picker"
-import { useNativeGroups } from "@/lib/native-groups"
-import type { Torrent } from "@/lib/rpc-types"
 import { useSearch } from "@/lib/search-context"
 import { rpc } from "@/lib/rpc-client"
 import { formatSize, formatSpeed } from "@/lib/formatters"
@@ -53,7 +49,7 @@ import {
   type BatchTorrentAction,
   type SingleTorrentAction,
 } from "@/lib/torrent-actions"
-import { groupTorrents, indexGroups, sortTorrents, type SortConfig, type SortKey } from "@/lib/torrent-list-utils"
+import { sortTorrents, type SortConfig, type SortKey } from "@/lib/torrent-list-utils"
 
 type CardColor = "green" | "blue" | "orange" | "purple"
 
@@ -82,11 +78,11 @@ function StatCard({ color, icon, title, value, secondary1, secondary2, isClicked
   const c = COLOR_CLASSES[color]
   return (
     <div
-      className="flex items-center gap-2 p-2 md:gap-3 md:p-4 rounded-[2rem] bg-background/40 border border-muted/5 hover:bg-background/60 transition-all group shrink-0 overflow-hidden shadow-none cursor-pointer md:cursor-default"
+      className="flex items-center gap-3 p-4 rounded-[2rem] bg-background/40 border border-muted/5 hover:bg-background/60 transition-all group shrink-0 overflow-hidden shadow-none cursor-pointer md:cursor-default"
       onClick={onClick}
     >
       <div className={cn(
-        "size-7 md:size-10 rounded-2xl hidden md:flex items-center justify-center transition-all duration-300 shrink-0 shadow-sm group-hover:scale-110 group-hover:text-white",
+        "h-10 w-10 rounded-2xl flex items-center justify-center transition-all duration-300 shrink-0 shadow-sm group-hover:scale-110 group-hover:text-white",
         c.iconBg, c.iconText, c.iconHoverBg, c.iconHoverShadow
       )}>
         {icon}
@@ -97,8 +93,8 @@ function StatCard({ color, icon, title, value, secondary1, secondary2, isClicked
           isClicked ? c.titleActive : c.titleHover
         )}>{title}</p>
         <div className="flex items-center justify-between gap-1 overflow-hidden h-7">
-          <span className="text-sm md:text-lg font-extrabold tracking-tight truncate group-hover:scale-[1.02] transition-transform origin-left">{value}</span>
-          <div className="hidden md:block lg:hidden xl:block relative h-4 overflow-hidden flex-1 text-right">
+          <span className="text-lg font-extrabold tracking-tight truncate group-hover:scale-[1.02] transition-transform origin-left">{value}</span>
+          <div className="block lg:hidden xl:block relative h-4 overflow-hidden flex-1 text-right">
             <div className={cn(
               "flex flex-col transition-transform duration-500 ease-out group-hover:-translate-y-4",
               isClicked && "-translate-y-4"
@@ -126,13 +122,7 @@ interface TorrentViewProps {
 export function TorrentView({ statusFilter, showStats = true }: TorrentViewProps) {
   const isMobile = useIsMobile()
   const [viewMode, setViewMode] = useState<"list" | "grid">("list")
-  const { snapshot } = useNativeGroups()
-  const lookup = useMemo(() => indexGroups(snapshot), [snapshot])
-  const [groupFilter, setGroupFilter] = useState<number | null>(null)
-  const [showDetails, setShowDetails] = useState(false)
-  const [grouped, setGrouped] = useState(false)
-  const [editingGroups, setEditingGroups] = useState<Torrent[]>([])
-  const [selection, setSelection] = useState<string[]>([])
+  const [selectedIds, setSelectedIds] = useState<number[]>([])
   const [sortConfig, setSortConfig] = useState<SortConfig | null>({ key: "addedDate", direction: "desc" })
   const { t, locale } = useI18n()
   const { searchQuery } = useSearch()
@@ -164,7 +154,7 @@ export function TorrentView({ statusFilter, showStats = true }: TorrentViewProps
     localStorage.setItem('torrent-page-size', pageSize.toString())
   }, [pageSize])
 
-  const { torrents, stats, freeSpace, fetchData, error } = useTorrentData(showStats, isMobile ? "grid" : viewMode, visibleColumns)
+  const { torrents, stats, freeSpace, fetchData } = useTorrentData(showStats, viewMode, visibleColumns)
 
   const {
     trackerFilter,
@@ -177,17 +167,8 @@ export function TorrentView({ statusFilter, showStats = true }: TorrentViewProps
     trackers,
     downloadDirs,
     availableLabels,
-    filteredTorrents: matches,
+    filteredTorrents,
   } = useTorrentFilters(torrents, statusFilter, searchQuery)
-
-  const buckets = useMemo(() => snapshot && groupTorrents(matches, snapshot.groups, lookup), [matches, snapshot, lookup])
-  const activeGroup = groupFilter !== null && buckets?.has(groupFilter) ? groupFilter : null
-  const filteredTorrents = useMemo(() => activeGroup === null ? matches : buckets?.get(activeGroup) ?? [], [activeGroup, buckets, matches])
-  const selected = useMemo(() => {
-    const hashes = new Set(selection)
-    return filteredTorrents.filter(torrent => hashes.has(torrent.hashString))
-  }, [selection, filteredTorrents])
-  const selectedIds = selected.map(torrent => torrent.id)
 
   const totalDownloadSpeed = useMemo(() =>
     torrents.reduce((acc, tor) => acc + (tor.rateDownload || 0), 0)
@@ -234,7 +215,7 @@ export function TorrentView({ statusFilter, showStats = true }: TorrentViewProps
       }
 
       if (plan.clearSelection) {
-        setSelection([])
+        setSelectedIds([])
       }
       await fetchData()
     } catch {
@@ -251,9 +232,9 @@ export function TorrentView({ statusFilter, showStats = true }: TorrentViewProps
         description: t('common.remove_desc', 'Selected torrents deleted')
       })
       if (idsToDelete.length > 1) {
-        setSelection([])
+        setSelectedIds([])
       } else {
-        setSelection(selected.filter(torrent => !idsToDelete.includes(torrent.id)).map(torrent => torrent.hashString))
+        setSelectedIds(prev => prev.filter(id => !idsToDelete.includes(id)))
       }
       setIsDeleteDialogOpen(false)
       setIdsToDelete([])
@@ -283,13 +264,9 @@ export function TorrentView({ statusFilter, showStats = true }: TorrentViewProps
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setCurrentPage(1)
-  }, [statusFilter, searchQuery, trackerFilter, dirFilter, labelFilter, sortConfig, activeGroup, grouped])
+  }, [statusFilter, searchQuery, trackerFilter, dirFilter, labelFilter, sortConfig])
 
-  const sortedTorrents = useMemo(() => {
-    const sorted = sortTorrents(filteredTorrents, sortConfig)
-    if (!grouped || !snapshot || activeGroup !== null) return sorted
-    return [...groupTorrents(sorted, snapshot.groups, lookup).values()].flat()
-  }, [filteredTorrents, sortConfig, activeGroup, grouped, snapshot, lookup])
+  const sortedTorrents = useMemo(() => sortTorrents(filteredTorrents, sortConfig), [filteredTorrents, sortConfig])
 
   const totalPages = Math.ceil(sortedTorrents.length / pageSize)
   const paginatedTorrents = useMemo(() => {
@@ -300,30 +277,18 @@ export function TorrentView({ statusFilter, showStats = true }: TorrentViewProps
 
   const toggleSelectAll = () => {
     if (selectedIds.length === filteredTorrents.length) {
-      setSelection([])
+      setSelectedIds([])
     } else {
-      setSelection(filteredTorrents.map(t => t.hashString))
+      setSelectedIds(filteredTorrents.map(t => t.id))
     }
   }
 
   const toggleSelect = (id: number) => {
-    const hash = filteredTorrents.find(torrent => torrent.id === id)?.hashString
-    if (!hash) return
-    const hashes = selected.map(torrent => torrent.hashString)
-    setSelection(hashes.includes(hash) ? hashes.filter(item => item !== hash) : [...hashes, hash])
-  }
-
-  const handleQueue = async (direction: "now" | "top" | "up" | "down" | "bottom") => {
-    const hashes = selected.map(torrent => torrent.hashString)
-    if (!hashes.length) return
-    try {
-      if (direction === "now") await rpc.startNow(hashes)
-      else await rpc.moveQueue(hashes, direction)
-      await fetchData()
-      toast.success(t("groups.queueUpdated", "Queue updated"))
-    } catch {
-      toast.error(t("common.action_failed", "Action failed"))
-    }
+    setSelectedIds(prev =>
+      prev.includes(id)
+        ? prev.filter(i => i !== id)
+        : [...prev, id]
+    )
   }
 
   const handleGlobalAction = async (action: "start" | "stop") => {
@@ -342,18 +307,10 @@ export function TorrentView({ statusFilter, showStats = true }: TorrentViewProps
   }
 
   return (
-    <div className="flex flex-col gap-2 md:gap-6 animate-in fade-in slide-in-from-bottom-2 duration-500 ease-out">
-      {showStats && stats && isMobile && (
-        <button type="button" aria-expanded={showDetails} onClick={() => setShowDetails(!showDetails)}
-          className="flex min-h-11 items-center justify-between rounded-2xl bg-muted/50 px-3 text-xs font-medium tabular-nums">
-          <span className="inline-flex items-center gap-1"><ArrowDown aria-label={t("stats.download_speed")} className="size-4 text-emerald-600" />{formatSpeed(totalDownloadSpeed)}</span>
-          <span className="inline-flex items-center gap-1"><ArrowUp aria-label={t("stats.upload_speed")} className="size-4 text-blue-500" />{formatSpeed(totalUploadSpeed)}</span>
-          <span>{t("common.statistics", "Statistics")} {showDetails ? "−" : "+"}</span>
-        </button>
-      )}
-      {showStats && stats && (!isMobile || showDetails) && (
+    <div className="flex flex-col gap-6 animate-in fade-in slide-in-from-bottom-2 duration-500 ease-out">
+      {showStats && stats && (
         <div className="p-2 md:p-2.5 bg-muted/20 backdrop-blur-xl rounded-[2.5rem] border border-muted/30 shadow-sm animate-in slide-in-from-top-4 duration-500 ease-out mb-2">
-          <div className="grid grid-cols-2 gap-1 md:gap-3 lg:grid-cols-4">
+          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
             <StatCard
               color="green"
               icon={<ArrowDown className="h-5 w-5" />}
@@ -398,7 +355,7 @@ export function TorrentView({ statusFilter, showStats = true }: TorrentViewProps
         </div>
       )}
 
-      <div className="flex flex-col gap-2 md:gap-4">
+      <div className="flex flex-col gap-4">
         <TorrentToolbar
           viewMode={viewMode}
           onViewModeChange={setViewMode}
@@ -411,7 +368,7 @@ export function TorrentView({ statusFilter, showStats = true }: TorrentViewProps
           toggleTracker={toggleTracker}
           toggleDir={toggleDir}
           toggleLabel={toggleLabel}
-          clearFilters={() => { clearFilters(); setGroupFilter(null) }}
+          clearFilters={clearFilters}
           orderedVisibleColumnConfigs={orderedVisibleColumnConfigs}
           visibleColumns={visibleColumns}
           hiddenColumns={hiddenColumns}
@@ -426,30 +383,9 @@ export function TorrentView({ statusFilter, showStats = true }: TorrentViewProps
           onGlobalAction={handleGlobalAction}
         />
 
-        {snapshot && buckets && (
-          <section className="space-y-2" aria-label={t("groups.picker", "Transmission group")}>
-            <GroupPicker groups={snapshot.groups} value={activeGroup} counts={buckets}
-              defaultLabel={t("groups.all", "All groups")}
-              onChange={id => { setGroupFilter(id); setSelection([]) }} />
-            {activeGroup === null && (
-              <label className="inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground md:min-h-7">
-                <input type="checkbox" className="size-4" checked={grouped} onChange={event => setGrouped(event.target.checked)} />
-                {t("groups.groupBy", "Group by Transmission group")}
-              </label>
-            )}
-          </section>
-        )}
-
-        {error && <p role="alert" className="rounded-xl border p-3 text-sm text-destructive">
-          {t("groups.connection", "Could not refresh Transmission. Check your connection and sign-in.")}
-          <Button variant="ghost" onClick={fetchData}>{t("groups.retry", "Retry")}</Button>
-        </p>}
-
-        {!isMobile && viewMode === "list" ? (
+        {viewMode === "list" ? (
           <TorrentListView
             paginatedTorrents={paginatedTorrents}
-            lookup={lookup}
-            onGroup={snapshot ? torrent => setEditingGroups([torrent]) : undefined}
             visibleColumns={visibleColumns}
             allColumns={allColumns}
             selectedIds={selectedIds}
@@ -465,18 +401,11 @@ export function TorrentView({ statusFilter, showStats = true }: TorrentViewProps
           />
         ) : (
           <TorrentGridView
-            selectedIds={selectedIds}
-            onToggleSelect={toggleSelect}
-            onToggleSelectAll={toggleSelectAll}
-            filteredCount={filteredTorrents.length}
             paginatedTorrents={paginatedTorrents}
-            lookup={lookup}
-            onGroup={snapshot ? torrent => setEditingGroups([torrent]) : undefined}
             onSingleAction={handleSingleAction}
           />
         )}
 
-        {!error && sortedTorrents.length === 0 && <p className="py-6 text-center text-muted-foreground">{t("groups.emptyList", "No matching torrents")}</p>}
         {sortedTorrents.length >= 50 && (
           <div className="mt-12 flex flex-col sm:flex-row items-center justify-between gap-6 pb-10">
             <div className="flex flex-col sm:flex-row items-center gap-4 order-2 sm:order-1">
@@ -562,7 +491,7 @@ export function TorrentView({ statusFilter, showStats = true }: TorrentViewProps
       </div>
 
       {selectedIds.length > 0 && (
-        <div className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-50 animate-in slide-in-from-bottom-8 duration-300 w-full max-w-[calc(100%-2rem)] md:max-w-fit px-2 sm:px-0">
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 animate-in slide-in-from-bottom-8 duration-300 w-full max-w-[calc(100%-2rem)] md:max-w-fit px-2 sm:px-0">
           <div className="bg-background/80 backdrop-blur-xl border border-primary/20 shadow-[0_8px_40px_rgba(var(--primary),0.15)] rounded-[2.5rem] px-3 py-2.5 md:px-6 md:py-4 flex items-center gap-2 md:gap-6 min-w-0 md:min-w-[400px] justify-between md:justify-start">
             <div className="flex items-center gap-2 border-r pr-3 md:pr-6 mr-1 md:mr-2 shrink-0">
               <div className="bg-primary text-primary-foreground text-[10px] md:text-xs font-bold h-5 w-5 md:h-6 md:w-6 rounded-lg flex items-center justify-center shadow-lg shadow-primary/20">
@@ -571,34 +500,28 @@ export function TorrentView({ statusFilter, showStats = true }: TorrentViewProps
               <span className="text-sm font-bold tracking-tight hidden lg:inline">{t('common.selected')}</span>
             </div>
 
-            <div className="flex items-center xl:gap-3 flex-1 min-w-0 overflow-x-auto no-scrollbar">
-              <Button size="sm" className="h-9 md:h-10 rounded-2xl md:rounded-xl font-bold gap-1.5 md:gap-2 px-2.5 md:px-4" aria-label={t("common.resume")} onClick={() => handleBatchAction("start")}>
+            <div className="flex items-center gap-1.5 xl:gap-3 flex-1 min-w-0 overflow-x-auto no-scrollbar justify-center md:justify-start">
+              <Button size="sm" className="h-9 md:h-10 rounded-2xl md:rounded-xl font-bold gap-1.5 md:gap-2 px-2.5 md:px-4" onClick={() => handleBatchAction("start")}>
                 <Play className="h-4 w-4" />
                 <span className="hidden xl:inline">{t('common.resume')}</span>
               </Button>
-              <Button size="sm" variant="secondary" className="h-9 md:h-10 rounded-2xl md:rounded-xl font-bold gap-1.5 md:gap-2 px-2.5 md:px-4" aria-label={t("common.pause")} onClick={() => handleBatchAction("stop")}>
+              <Button size="sm" variant="secondary" className="h-9 md:h-10 rounded-2xl md:rounded-xl font-bold gap-1.5 md:gap-2 px-2.5 md:px-4" onClick={() => handleBatchAction("stop")}>
                 <Pause className="h-4 w-4" />
                 <span className="hidden xl:inline">{t('common.pause')}</span>
               </Button>
-              <Button size="sm" variant="ghost" className="h-9 md:h-10 rounded-2xl md:rounded-xl font-bold gap-1.5 md:gap-2 px-2.5 md:px-4 text-destructive hover:bg-destructive/10 hover:text-destructive" aria-label={t("common.remove")} onClick={() => handleBatchAction("remove")}>
+              <Button size="sm" variant="ghost" className="h-9 md:h-10 rounded-2xl md:rounded-xl font-bold gap-1.5 md:gap-2 px-2.5 md:px-4 text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => handleBatchAction("remove")}>
                 <Trash2 className="h-4 w-4" />
                 <span className="hidden xl:inline">{t('common.remove')}</span>
               </Button>
 
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button size="sm" aria-label={t("common.more", "More")} variant="ghost" className="h-9 md:h-10 rounded-2xl md:rounded-xl font-bold gap-1.5 md:gap-2 px-2.5 md:px-4 bg-muted/50 hover:bg-muted/70">
+                  <Button size="sm" variant="ghost" className="h-9 md:h-10 rounded-2xl md:rounded-xl font-bold gap-1.5 md:gap-2 px-2.5 md:px-4 bg-muted/50 hover:bg-muted/70">
                     <MoreVertical className="h-4 w-4" />
                     <span className="hidden xl:inline">{t('common.more', 'More')}</span>
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" sideOffset={12} className="w-[240px] max-h-[70dvh] overflow-y-auto rounded-2xl border border-muted/50 bg-card/95 backdrop-blur-xl shadow-2xl p-1">
-                  <DropdownMenuItem className="min-h-11 rounded-xl" onSelect={() => handleQueue("now")}>
-                    <Play />{t("groups.startNow", "Start now, bypass queue")}
-                  </DropdownMenuItem>
-                  {snapshot && <DropdownMenuItem className="min-h-11 rounded-xl" onSelect={() => setEditingGroups(selected)}>
-                    <Tag />{t("groups.change", "Change group")}
-                  </DropdownMenuItem>}
+                <DropdownMenuContent align="end" sideOffset={12} className="w-[200px] rounded-2xl border border-muted/50 bg-card/95 backdrop-blur-xl shadow-2xl p-1">
                   <DropdownMenuItem
                     className="rounded-xl py-2.5 px-3 cursor-pointer gap-3 font-medium focus:bg-muted"
                     onClick={() => handleBatchAction("verify")}
@@ -620,10 +543,6 @@ export function TorrentView({ statusFilter, showStats = true }: TorrentViewProps
                     <Tag className="h-4 w-4 opacity-60" />
                     {t('common.set_torrent_labels')}
                   </DropdownMenuItem>
-                  <DropdownMenuItem className="min-h-11 rounded-xl" onSelect={() => handleQueue("top")}>{t("groups.top", "Move to top of queue")}</DropdownMenuItem>
-                  <DropdownMenuItem className="min-h-11 rounded-xl" onSelect={() => handleQueue("up")}>{t("groups.up", "Move up in queue")}</DropdownMenuItem>
-                  <DropdownMenuItem className="min-h-11 rounded-xl" onSelect={() => handleQueue("down")}>{t("groups.down", "Move down in queue")}</DropdownMenuItem>
-                  <DropdownMenuItem className="min-h-11 rounded-xl" onSelect={() => handleQueue("bottom")}>{t("groups.bottom", "Move to bottom of queue")}</DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
@@ -632,18 +551,12 @@ export function TorrentView({ statusFilter, showStats = true }: TorrentViewProps
               size="icon"
               variant="ghost"
               className="h-8 w-8 md:h-9 md:w-9 rounded-full shrink-0 hover:bg-muted/50"
-              aria-label={t("groups.unselect", "Clear selection")}
-              onClick={() => setSelection([])}
+              onClick={() => setSelectedIds([])}
             >
               <X className="h-4 w-4 opacity-50" />
             </Button>
           </div>
         </div>
-      )}
-
-      {editingGroups.length > 0 && (
-        <GroupChangeDialog torrents={editingGroups} onClose={() => setEditingGroups([])}
-          onSuccess={() => { setSelection([]); void fetchData() }} />
       )}
 
       <RemoveTorrentDialog

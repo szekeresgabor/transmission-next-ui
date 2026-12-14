@@ -41,7 +41,7 @@ export const EDIT_TORRENT_FIELDS: TorrentField[] = [
 export function createInitialEditTorrentFormState(torrent: EditTorrentDialogTorrent): EditTorrentFormState {
   return {
     name: torrent.name,
-    location: torrent.downloadDir || "",
+    location: torrent.downloadDir || "/downloads",
     moveData: true,
     bandwidthPriority: 0,
     downloadLimit: 0,
@@ -66,7 +66,7 @@ export function mapTorrentToEditTorrentFormState(
 
   return {
     name: base?.name ?? torrent.name,
-    location: base?.downloadDir || torrent.downloadDir || "",
+    location: base?.downloadDir || torrent.downloadDir || "/downloads",
     moveData: true,
     bandwidthPriority: base?.bandwidthPriority ?? 0,
     downloadLimit: base?.downloadLimit ?? 0,

@@ -2,11 +2,6 @@ import "@testing-library/jest-dom/vitest"
 import { cleanup } from "@testing-library/react"
 import { afterEach, beforeEach, vi } from "vitest"
 
-// Node 26 can shadow jsdom's storage with an unavailable Web Storage global.
-vi.stubGlobal("localStorage", (globalThis as typeof globalThis & {
-  jsdom: { window: Window }
-}).jsdom.window.localStorage)
-
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()

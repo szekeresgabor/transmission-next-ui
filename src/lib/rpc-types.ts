@@ -70,7 +70,6 @@ export interface TorrentGetResponse {
 }
 
 export interface TorrentAddArgs {
-  macGroup?: { group: number; revision: string }
   filename?: string
   metainfo?: string
   "download-dir"?: string
@@ -80,14 +79,11 @@ export interface TorrentAddArgs {
 }
 
 export interface TorrentAddResponse {
-  "torrent-added"?: Pick<Torrent, "id" | "name" | "hashString">
-  "torrent-duplicate"?: Pick<Torrent, "id" | "name" | "hashString">
+  "torrent-added"?: Torrent
+  "torrent-duplicate"?: Torrent
 }
 
 export interface TorrentSetArgs {
-  "priority-high"?: number[]
-  "priority-normal"?: number[]
-  "priority-low"?: number[]
   "files-wanted"?: number[]
   "files-unwanted"?: number[]
   bandwidthPriority?: number
@@ -150,10 +146,6 @@ export interface TorrentFileStat {
 }
 
 export interface Session {
-  seedRatioLimit?: number
-  seedRatioLimited?: boolean
-  "idle-seeding-limit"?: number
-  "idle-seeding-limit-enabled"?: boolean
   "alt-speed-down": number
   "alt-speed-enabled": boolean
   "alt-speed-up": number

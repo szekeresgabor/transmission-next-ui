@@ -32,7 +32,7 @@ export function BatchSetLabelsSelectedDialog({
 }: BatchSetLabelsSelectedDialogProps) {
   const [labels, setLabels] = React.useState<string[]>([])
   const [draftLabel, setDraftLabel] = React.useState("")
-  const [mode, setMode] = React.useState<"overwrite" | "append">("append")
+  const [mode, setMode] = React.useState<"overwrite" | "append">("overwrite")
   const [isApplying, setIsApplying] = React.useState(false)
   const [availableLabels, setAvailableLabels] = React.useState<string[]>([])
   const { t } = useI18n()
@@ -82,11 +82,9 @@ export function BatchSetLabelsSelectedDialog({
 
         for (const id of selectedIds) {
           try {
-            const raw = torrentMap.get(id)
-            if (!raw) throw new Error("Torrent no longer available")
-            const existing = parseTorrentLabels(raw)
-            const added = serializeTorrentLabels(labels.filter(label => !existing.includes(label)))
-            if (added.length) await rpc.setTorrent([id], { labels: [...raw, ...added] })
+            const existing = parseTorrentLabels(torrentMap.get(id))
+            const merged = Array.from(new Set([...existing, ...labels]))
+            await rpc.setTorrent([id], { labels: serializeTorrentLabels(merged) })
             successCount++
           } catch (e) {
             console.error(`Failed to set labels for torrent ${id}:`, e)
@@ -109,7 +107,7 @@ export function BatchSetLabelsSelectedDialog({
   const resetState = () => {
     setLabels([])
     setDraftLabel("")
-    setMode("append")
+    setMode("overwrite")
   }
 
   const filteredSuggestions = availableLabels.filter(

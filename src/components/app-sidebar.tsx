@@ -33,7 +33,6 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
-  useSidebar,
 } from "@/components/ui/sidebar"
 import { cn } from "@/lib/utils"
 import { useLocation } from "react-router-dom"
@@ -82,10 +81,6 @@ import { Link } from "react-router-dom"
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const { pathname } = useLocation()
   const { t } = useI18n()
-  const { isMobile, setOpenMobile } = useSidebar()
-  const closeMobileMenu = () => {
-    if (isMobile) setOpenMobile(false)
-  }
 
   const getTitle = (title: string) => {
     const keyMap: Record<string, string> = {
@@ -126,7 +121,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                         isActive && "bg-primary! text-primary-foreground! shadow-md shadow-primary/20 scale-[1.02] border-none"
                       )}
                     >
-                      <Link to={item.url} onClick={closeMobileMenu}>
+                      <Link to={item.url}>
                         <item.icon className={cn("transition-transform duration-300", isActive && "scale-110")} />
                         <span className="font-semibold group-data-[collapsible=icon]:hidden">{getTitle(item.title)}</span>
                       </Link>
@@ -153,7 +148,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                         isActive && "bg-primary! text-primary-foreground! shadow-md shadow-primary/20 scale-[1.02] border-none"
                       )}
                     >
-                      <Link to={item.url} onClick={closeMobileMenu}>
+                      <Link to={item.url}>
                         <item.icon className={cn("transition-transform duration-300", isActive && "scale-110")} />
                         <span className="font-semibold group-data-[collapsible=icon]:hidden">{getTitle(item.title)}</span>
                       </Link>

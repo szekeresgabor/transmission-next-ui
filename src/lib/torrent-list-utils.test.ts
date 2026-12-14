@@ -1,8 +1,6 @@
 import { expect, test } from "vitest"
 import {
   filterTorrents,
-  groupTorrents,
-  indexGroups,
   getAvailableDownloadDirs,
   getAvailableLabels,
   getAvailableTrackers,
@@ -140,22 +138,4 @@ test("sortTorrents sorts by total size in bytes without changing the source orde
   expect(sortTorrents(differentlySized, { key: "totalSize", direction: "asc" }).map(({ id }) => id)).toEqual([2, 1, 3])
   expect(sortTorrents(differentlySized, { key: "totalSize", direction: "desc" }).map(({ id }) => id)).toEqual([3, 1, 2])
   expect(differentlySized.map(({ id }) => id)).toEqual([1, 2, 3])
-})
-
-test("groups filtered torrents by hash in native order, preserving sort order within a group", () => {
-  const groups = [
-    { id: 8, name: "Newer", color: "#112233", directory: null, automatic: false },
-    { id: 0, name: "Renamed", color: "#112233", directory: null, automatic: false },
-  ]
-  const lookup = indexGroups({
-    revision: "r", groups,
-    assignments: [{ hash: "A", group: 0 }, { hash: "b", group: 0 }],
-  })
-  const buckets = groupTorrents(sortTorrents(torrents, { key: "addedDate", direction: "desc" }), groups, lookup)
-  expect([...buckets.keys()]).toEqual([8, 0, -1])
-  expect(buckets.get(0)?.map(t => t.id)).toEqual([2, 1])
-  expect(buckets.get(-1)?.map(t => t.id)).toEqual([3])
-  expect(lookup(torrents[0])?.name).toBe("Renamed")
-  const matching = filterTorrents(torrents, { statusFilter: "active", trackerFilter: ["movies.example"], translateStatus })
-  expect(groupTorrents(matching, groups, lookup).get(0)?.map(t => t.id)).toEqual([2])
 })

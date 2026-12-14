@@ -10,7 +10,6 @@ export function useTorrentData(
   viewMode: "list" | "grid",
   visibleColumns: string[]
 ) {
-  const [error, setError] = useState(false)
   const [torrents, setTorrents] = useState<Torrent[]>([])
   const [stats, setStats] = useState<SessionStats | null>(null)
   const [freeSpace, setFreeSpace] = useState<{ path: string; "size-bytes": number; total_size: number } | null>(null)
@@ -21,7 +20,6 @@ export function useTorrentData(
       const torrentFields = getRequiredRpcFields(visibleColumns, viewMode)
       const torrentsData = await rpc.getTorrents(torrentFields)
       setTorrents(torrentsData.torrents)
-      setError(false)
 
       if (showStats) {
         const [statsData, sessionData] = await Promise.all([
@@ -40,7 +38,6 @@ export function useTorrentData(
         }
       }
     } catch (err) {
-      setError(true)
       console.error("Failed to fetch Transmission data:", err)
     }
   }, [showStats, viewMode, visibleColumns])
@@ -54,5 +51,5 @@ export function useTorrentData(
     return () => clearInterval(timer)
   }, [fetchData, refreshInterval, autoRefresh])
 
-  return { torrents, stats, freeSpace, fetchData, error }
+  return { torrents, stats, freeSpace, fetchData }
 }

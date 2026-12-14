@@ -1,11 +1,9 @@
-import type { GroupSnapshot, NativeGroup } from "./native-groups"
 import { getStatusLabel } from "./formatters.ts"
 import type { Torrent } from "./rpc-types.ts"
 import { getTorrentLabelsSortValue, parseTorrentLabel } from "./torrent-labels.ts"
 
 export type SortKey =
   | "name"
-  | "queuePosition"
   | "status"
   | "percentDone"
   | "totalSize"
@@ -124,27 +122,4 @@ export function sortTorrents(torrents: Torrent[], sortConfig: SortConfig | null)
     if (valueA > valueB) return direction === "asc" ? 1 : -1
     return 0
   })
-}
-
-/** Native assignment keys survive session restarts. RPC torrent IDs do not. */
-export function indexGroups(snapshot: GroupSnapshot | null) {
-  const definitions = new Map(snapshot?.groups.map(group => [group.id, group]))
-  const byHash = new Map<string, NativeGroup>()
-  for (const { hash, group } of snapshot?.assignments ?? []) {
-    const definition = definitions.get(group)
-    if (definition) byHash.set(hash.toLowerCase(), definition)
-  }
-
-  return (torrent: Pick<Torrent, "hashString">) => byHash.get(torrent.hashString?.toLowerCase())
-}
-
-export type GroupLookup = ReturnType<typeof indexGroups>
-
-export function groupTorrents(torrents: Torrent[], groups: NativeGroup[], lookup: GroupLookup) {
-  const buckets = new Map<number, Torrent[]>(groups.map(group => [group.id, []]))
-  buckets.set(-1, [])
-  for (const torrent of torrents) {
-    buckets.get(lookup(torrent)?.id ?? -1)?.push(torrent)
-  }
-  return buckets
 }

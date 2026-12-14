@@ -133,7 +133,7 @@ export function BatchMoveDirectoryDialog({ open, onOpenChange, onSuccess }: Batc
              <div>
                 <DialogTitle className="text-2xl font-medium tracking-tight">{t('common.batch_move_directory')}</DialogTitle>
                 <DialogDescription className="text-base font-medium opacity-70">
-                   {step === "input" ? t('common.move_directory_desc') : t('common.matches', { count: matchingTorrents.length })}
+                   {step === "input" ? t('common.move_directory_desc') : `发现了 ${matchingTorrents.length} 个匹配的种子。`}
                 </DialogDescription>
              </div>
         </DialogHeader>
@@ -169,7 +169,7 @@ export function BatchMoveDirectoryDialog({ open, onOpenChange, onSuccess }: Batc
               <div className="bg-amber-500/10 border border-amber-500/20 rounded-2xl p-4 flex gap-3">
                 <AlertCircle className="h-5 w-5 text-amber-500 shrink-0" />
                 <p className="text-sm text-amber-700 dark:text-amber-400 leading-relaxed font-medium">
-                  {t('common.move_warning')}
+                  该操作将移动匹配种子的物理文件。请确保目标路径有足够的磁盘空间。
                 </p>
               </div>
             </div>
@@ -183,9 +183,9 @@ export function BatchMoveDirectoryDialog({ open, onOpenChange, onSuccess }: Batc
                
                <div className="flex flex-col sm:flex-row items-center justify-center gap-4 py-4 px-2">
                   <div className="flex flex-col items-center gap-2 min-w-0 w-full sm:flex-1">
-                    <span className="text-[10px] font-medium uppercase tracking-widest text-muted-foreground/40">{t('common.old_directory')}</span>
+                    <span className="text-[10px] font-medium uppercase tracking-widest text-muted-foreground/40">OLD PATH</span>
                     <div className="w-full bg-muted/50 p-3 rounded-2xl border border-muted/50 text-center transition-colors group/old">
-                      <span className="text-xs font-mono font-medium break-all leading-relaxed" title={oldDir}>{oldDir}</span>
+                      <span className="text-xs font-mono font-medium break-all line-clamp-2 leading-relaxed" title={oldDir}>{oldDir}</span>
                     </div>
                   </div>
                   
@@ -194,9 +194,9 @@ export function BatchMoveDirectoryDialog({ open, onOpenChange, onSuccess }: Batc
                   </div>
                   
                   <div className="flex flex-col items-center gap-2 min-w-0 w-full sm:flex-1">
-                    <span className="text-[10px] font-medium uppercase tracking-widest text-primary/40">{t('common.new_directory')}</span>
+                    <span className="text-[10px] font-medium uppercase tracking-widest text-primary/40">NEW PATH</span>
                     <div className="w-full bg-primary/5 p-3 rounded-2xl border border-primary/20 text-center transition-colors">
-                      <span className="text-xs font-mono font-medium text-primary break-all leading-relaxed" title={newDir}>{newDir}</span>
+                      <span className="text-xs font-mono font-medium text-primary break-all line-clamp-2 leading-relaxed" title={newDir}>{newDir}</span>
                     </div>
                   </div>
                </div>
@@ -209,23 +209,23 @@ export function BatchMoveDirectoryDialog({ open, onOpenChange, onSuccess }: Batc
             <Button
               className="w-full h-12 rounded-2xl font-medium tracking-widest uppercase transition-all shadow-lg shadow-primary/20 bg-primary hover:scale-[1.01] active:scale-[0.99] text-xs"
               onClick={handleSearch}
-              disabled={isSearching || !oldDir.trim() || !newDir.trim() || oldDir.trim() === newDir.trim()}
+              disabled={isSearching || !oldDir || !newDir}
             >
               {isSearching ? <RefreshCw className="h-4 w-4 animate-spin" /> : 
-               <><Search className="h-4 w-4 mr-2" /> {t('common.find_matches')}</>}
+               <><Search className="h-4 w-4 mr-2" /> 扫描匹配种子</>}
             </Button>
           ) : (
-            <div className="flex flex-col-reverse sm:flex-row gap-3 w-full">
+            <div className="flex gap-3 w-full">
               <Button
                 variant="ghost"
-                className="sm:flex-1 h-12 rounded-2xl font-medium sm:tracking-widest uppercase text-xs"
+                className="flex-1 h-12 rounded-2xl font-medium tracking-widest uppercase text-xs"
                 onClick={() => setStep("input")}
                 disabled={isMoving}
               >
-                {t('common.back')}
+                返回修改
               </Button>
               <Button
-                className="sm:flex-[2] h-12 rounded-2xl font-medium sm:tracking-widest uppercase text-xs shadow-lg shadow-primary/20"
+                className="flex-[2] h-12 rounded-2xl font-medium tracking-widest uppercase text-xs shadow-lg shadow-primary/20"
                 onClick={handleMove}
                 disabled={isMoving}
               >

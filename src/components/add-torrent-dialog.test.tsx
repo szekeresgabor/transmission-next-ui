@@ -13,14 +13,7 @@ const parseTorrentMetainfoMock = vi.hoisted(() => vi.fn())
 const toastMock = vi.hoisted(() => ({
   error: vi.fn(),
   success: vi.fn(),
-  info: vi.fn(),
 }))
-
-const native = vi.hoisted(() => ({
-  snapshot: null as import("@/lib/native-groups").GroupSnapshot | null,
-  refresh: vi.fn(async () => undefined),
-}))
-vi.mock("@/lib/native-groups", () => ({ useNativeGroups: () => native }))
 
 vi.mock("@/lib/rpc-client", () => ({ rpc: rpcMock }))
 vi.mock("sonner", () => ({ toast: toastMock }))
@@ -48,8 +41,7 @@ vi.mock("@/components/ui/dialog", () => ({
 describe("AddTorrentDialog file selection", () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    native.snapshot = null
-    rpcMock.addTorrent.mockResolvedValue({ "torrent-added": { id: 1, name: "Bundle", hashString: "a" } })
+    rpcMock.addTorrent.mockResolvedValue({})
     parseTorrentMetainfoMock.mockReturnValue({
       name: "Bundle",
       files: [
@@ -235,62 +227,5 @@ describe("AddTorrentDialog file selection", () => {
     expect(toastMock.error).toHaveBeenCalledWith("Please select a .torrent file")
     expect(screen.queryByText("download")).not.toBeInTheDocument()
     expect(parseTorrentMetainfoMock).not.toHaveBeenCalled()
-  })
-})
-
-describe("native group selection", () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    rpcMock.addTorrent.mockResolvedValue({ "torrent-added": { id: 3, name: "Sample", hashString: "a" } })
-    native.snapshot = {
-      revision: "v1",
-      groups: [{ id: 0, name: "Sample group", color: "#aabbcc", directory: "/test/group", automatic: false }],
-      assignments: [],
-    }
-  })
-
-  const dialog = <I18nProvider><AddTorrentDialog><button>Open</button></AddTorrentDialog></I18nProvider>
-
-  test("sets the group and destination in the first request for a file", async () => {
-    const { container } = render(dialog)
-    const file = new File(["test"], "sample.torrent")
-    Object.defineProperty(file, "arrayBuffer", { value: async () => new ArrayBuffer(4) })
-    fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [file] } })
-    await userEvent.click(screen.getByRole("button", { name: "Sample group" }))
-    await userEvent.click(screen.getByRole("button", { name: "Add Torrent" }))
-    await waitFor(() => expect(rpcMock.addTorrent).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      metainfo: expect.any(String),
-      "download-dir": "/test/group",
-      macGroup: { group: 0, revision: "v1" },
-    })))
-  })
-
-  test("a manual folder override survives multi-add and only unconfirmed links remain", async () => {
-    const magnet = "magnet:?xt=urn:btih:0123456789012345678901234567890123456789"
-    rpcMock.addTorrent.mockResolvedValueOnce({ "torrent-duplicate": { id: 3 } }).mockRejectedValueOnce(new Error())
-    render(dialog)
-    await userEvent.click(screen.getByRole("button", { name: "Sample group" }))
-    fireEvent.change(screen.getByDisplayValue("/test/group"), { target: { value: "/test/override" } })
-    fireEvent.change(screen.getByPlaceholderText(/Paste magnet/), {
-      target: { value: magnet + "\nhttps://test.invalid/sample.torrent\nhttps://test.invalid/next.torrent" },
-    })
-    await userEvent.click(screen.getByRole("button", { name: "Add Torrent" }))
-    expect(await screen.findByRole("alert")).toHaveTextContent("Added 1 · Already present 1 · Unconfirmed 1")
-    expect(rpcMock.addTorrent).toHaveBeenCalledTimes(3)
-    for (const [args] of rpcMock.addTorrent.mock.calls) {
-      expect(args.macGroup).toEqual({ group: 0, revision: "v1" })
-      expect(args["download-dir"]).toBe("/test/override")
-    }
-    expect(screen.getByPlaceholderText(/Paste magnet/)).toHaveValue("https://test.invalid/sample.torrent")
-  })
-
-  test("never submits a stale group id when the Mac catalog changes", async () => {
-    const { rerender } = render(dialog)
-    await userEvent.click(screen.getByRole("button", { name: "Sample group" }))
-    native.snapshot = { ...native.snapshot!, revision: "v2" }
-    rerender(<I18nProvider><AddTorrentDialog><button>Open</button></AddTorrentDialog></I18nProvider>)
-    fireEvent.change(screen.getByPlaceholderText(/Paste magnet/), { target: { value: "https://test.invalid/1" } })
-    expect(screen.getByRole("button", { name: "Add Torrent" })).toBeDisabled()
-    expect(rpcMock.addTorrent).not.toHaveBeenCalled()
   })
 })

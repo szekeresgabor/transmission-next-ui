@@ -28,14 +28,6 @@ export const TORRENT_COLUMNS: ColumnConfig[] = [
     align: "left"
   },
   {
-    id: "queuePosition",
-    labelKey: "groups.queue",
-    defaultLabel: "Queue",
-    width: "100px",
-    rpcFields: ["queuePosition"],
-    align: "right"
-  },
-  {
     id: "status",
     labelKey: "common.status",
     defaultLabel: "Status",
@@ -127,8 +119,6 @@ export const DEFAULT_VISIBLE_COLUMNS = [
 ]
 
 export const BASE_RPC_FIELDS = [
-  "hashString",
-  "queuePosition",
   "id",
   "name",
   "status",
